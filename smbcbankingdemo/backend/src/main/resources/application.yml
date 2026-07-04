@@ -1,0 +1,113 @@
+spring:
+  application:
+    name: smbc-banking
+  profiles:
+    active: local
+
+  # JPA / Hibernate default (dioverride per profile)
+  jpa:
+    open-in-view: false           # anti-pattern kalau true; matikan
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+
+  # Redis — dipakai OtpStore di profile non-local (Lettuce connect lazy,
+  # jadi profile local tidak butuh server Redis walau config ini ada).
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+      repositories:
+        enabled: false            # kita pakai RedisTemplate manual, bukan Redis repository.
+                                  # Matikan biar tidak salah-scan repository JPA sebagai Redis.
+
+server:
+  port: 8080
+  error:
+    include-message: always
+    include-binding-errors: always
+
+# JWT config (RAHASIA: production pindahkan ke env / secret manager)
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-me-to-a-long-random-string-min-32-bytes-please}
+    expiration-ms: 3600000        # 1 jam
+    refresh-expiration-ms: 604800000  # 7 hari
+
+  # OTP
+  otp:
+    # Dev-only: kembalikan OTP di response API (tanpa SMS). WAJIB false di prod.
+    expose-in-response: ${OTP_EXPOSE_IN_RESPONSE:false}
+    ttl-seconds: 300                 # masa berlaku OTP
+    max-verify-attempts: 5           # anti brute-force: salah 5x → OTP hangus
+    rate-limit-max: 3                # max kirim OTP per window per nomor
+    rate-limit-window-seconds: 300   # window rate-limit (5 menit)
+
+  # Twilio (dummy nilai untuk dev; hanya dipakai profile non-local)
+  twilio:
+    account-sid: ${TWILIO_SID:AC_your_sid}
+    auth-token: ${TWILIO_TOKEN:your_token}
+    from-number: ${TWILIO_FROM:+15551234567}
+    otp-ttl-seconds: 300
+
+# Swagger UI: http://localhost:8080/swagger-ui.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+
+---
+app:
+  otp:
+    expose-in-response: true       # local: OTP muncul di response biar gampang demo (tanpa Twilio)
+
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:h2:mem:banking;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: create-drop        # local aja; production JANGAN pakai ini
+    show-sql: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  datasource:
+    url: jdbc:mysql://localhost:3306/banking?useSSL=false&serverTimezone=UTC
+    username: ${DB_USER:root}
+    password: ${DB_PASS:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate            # production idealnya pakai Flyway/Liquibase migration
+    database-platform: org.hibernate.dialect.MySQLDialect
+
+---
+spring:
+  config:
+    activate:
+      on-profile: mssql
+  datasource:
+    url: jdbc:sqlserver://localhost:1433;databaseName=banking;encrypt=false
+    username: ${DB_USER:sa}
+    password: ${DB_PASS:YourStrong!Passw0rd}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    database-platform: org.hibernate.dialect.SQLServerDialect

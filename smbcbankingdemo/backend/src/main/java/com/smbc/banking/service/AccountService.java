@@ -1,0 +1,225 @@
+package com.smbc.banking.service;
+
+import com.smbc.banking.dto.request.OpenAccountRequest;
+import com.smbc.banking.dto.response.AccountInquiryResponse;
+import com.smbc.banking.dto.response.AccountResponse;
+import com.smbc.banking.dto.response.MonthlySummaryResponse;
+import com.smbc.banking.dto.response.SpendingPointResponse;
+import com.smbc.banking.dto.response.TransactionResponse;
+import com.smbc.banking.dto.response.TransferRecipientResponse;
+import com.smbc.banking.entity.Account;
+import com.smbc.banking.entity.Transaction;
+import com.smbc.banking.entity.User;
+import com.smbc.banking.enums.AccountStatus;
+import com.smbc.banking.enums.AccountType;
+import com.smbc.banking.enums.NotificationCategory;
+import com.smbc.banking.enums.TransactionType;
+import com.smbc.banking.exception.ResourceNotFoundException;
+import com.smbc.banking.repository.AccountRepository;
+import com.smbc.banking.repository.TransactionRepository;
+import com.smbc.banking.repository.UserRepository;
+import com.smbc.banking.util.AccountNumberGenerator;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class AccountService {
+
+    private final AccountRepository accountRepository;
+    private final UserRepository userRepository;
+    private final TransactionRepository transactionRepository;
+    private final AccountNumberGenerator accountNumberGenerator;
+    private final NotificationService notificationService;
+
+    @Transactional
+    public AccountResponse openAccount(String userEmail, OpenAccountRequest req) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User tidak ditemukan"));
+
+        Account account = Account.builder()
+                .accountNumber(accountNumberGenerator.generate())
+                .user(user)
+                .accountType(req.getAccountType())
+                .status(AccountStatus.ACTIVE)
+                .balance(BigDecimal.ZERO)
+                .currency(req.getCurrency() != null ? req.getCurrency() : "IDR")
+                .build();
+
+        Account saved = accountRepository.save(account);
+        notificationService.notify(user.getId(), NotificationCategory.ACCOUNT,
+                "Rekening baru dibuka",
+                typeLabel(saved.getAccountType()) + " · " + saved.getAccountNumber(),
+                saved.getAccountNumber());
+        return AccountResponse.from(saved);
+    }
+
+    private static String typeLabel(AccountType t) {
+        return switch (t) {
+            case SAVINGS -> "Tabungan";
+            case CHECKING -> "Giro";
+            case TIME_DEPOSIT -> "Deposito";
+        };
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccountResponse> listMyAccounts(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User tidak ditemukan"));
+        return accountRepository.findByUserId(user.getId()).stream()
+                .map(AccountResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AccountResponse getByNumber(String accountNumber) {
+        Account acc = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+        return AccountResponse.from(acc);
+    }
+
+    /**
+     * Inquiry rekening tujuan (name checking). Hanya balikin data aman (nama, status),
+     * tanpa saldo. Dipakai FE sebelum transfer untuk verifikasi penerima.
+     */
+    @Transactional(readOnly = true)
+    public AccountInquiryResponse inquire(String accountNumber) {
+        Account acc = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tujuan tidak ditemukan"));
+        return AccountInquiryResponse.from(acc);
+    }
+
+    /**
+     * Mutasi rekening, terfilter jenis (Masuk/Keluar) dan/atau rentang tanggal.
+     *
+     * @param type "IN"/"OUT" (case-insensitive) atau null/kosong = semua
+     * @param from tanggal awal INKLUSIF (awal hari, zona Asia/Jakarta); null = tanpa batas bawah
+     * @param to   tanggal akhir INKLUSIF → diubah jadi batas atas EKSKLUSIF (awal hari berikutnya)
+     *             supaya transaksi tepat tengah malam tidak nyangkut di dua periode.
+     */
+    @Transactional(readOnly = true)
+    public Page<TransactionResponse> listTransactions(String accountNumber, int page, int size, String type,
+                                                      LocalDate from, LocalDate to) {
+        Account acc = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+        PageRequest pageable = PageRequest.of(page, size);
+
+        TransactionType filter = parseType(type);
+        Instant fromInstant = (from != null) ? from.atStartOfDay(ZONE).toInstant() : null;
+        Instant toExclusive = (to != null) ? to.plusDays(1).atStartOfDay(ZONE).toInstant() : null;
+
+        Page<Transaction> result = transactionRepository.findFiltered(acc.getId(), filter, fromInstant, toExclusive, pageable);
+        return result.map(TransactionResponse::from);
+    }
+
+    /**
+     * Penerima transfer terbaru (maks 8) untuk user — daftar "Terakhir ditransfer"
+     * di halaman Transfer. Distinct per no rekening lawan, urut transaksi terakhir.
+     */
+    @Transactional(readOnly = true)
+    public List<TransferRecipientResponse> recentRecipients(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User tidak ditemukan"));
+        List<TransferRecipientResponse> all = transactionRepository
+                .findTransferRecipients(user.getId(), TransactionType.TRANSFER_OUT);
+        return all.size() > 8 ? all.subList(0, 8) : all;
+    }
+
+    // Zona waktu untuk membucketkan transaksi ke "bulan" yang dilihat nasabah.
+    private static final ZoneId ZONE = ZoneId.of("Asia/Jakarta");
+    private static final String[] MONTH_ID = {
+            "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    };
+
+    /**
+     * Arus pengeluaran (TRANSFER_OUT) per bulan untuk {@code months} bulan terakhir,
+     * termasuk bulan berjalan. Bulan tanpa transaksi tetap dikembalikan (total 0)
+     * supaya grafik punya sumbu-X yang konsisten.
+     */
+    @Transactional(readOnly = true)
+    public List<SpendingPointResponse> monthlySpending(String accountNumber, int months) {
+        int span = Math.max(1, Math.min(months, 24)); // guard
+        Account acc = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+
+        YearMonth current = YearMonth.now(ZONE);
+        YearMonth start = current.minusMonths(span - 1L);
+        Instant startInstant = start.atDay(1).atStartOfDay(ZONE).toInstant();
+        Instant endInstant = current.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant();
+
+        List<Transaction> txns = transactionRepository
+                .findByAccountIdAndCreatedAtBetween(acc.getId(), startInstant, endInstant);
+
+        // Siapkan slot per bulan (urut lama → baru) lalu akumulasi pengeluaran.
+        List<SpendingPointResponse> points = new ArrayList<>(span);
+        for (int i = 0; i < span; i++) {
+            YearMonth ym = start.plusMonths(i);
+            points.add(SpendingPointResponse.builder()
+                    .year(ym.getYear()).month(ym.getMonthValue())
+                    .label(MONTH_ID[ym.getMonthValue() - 1])
+                    .total(BigDecimal.ZERO)
+                    .build());
+        }
+        for (Transaction t : txns) {
+            if (t.getType() != TransactionType.TRANSFER_OUT) continue;
+            YearMonth ym = YearMonth.from(t.getCreatedAt().atZone(ZONE));
+            int idx = (int) start.until(ym, java.time.temporal.ChronoUnit.MONTHS);
+            if (idx >= 0 && idx < span) {
+                SpendingPointResponse p = points.get(idx);
+                p.setTotal(p.getTotal().add(t.getAmount()));
+            }
+        }
+        return points;
+    }
+
+    /**
+     * Ringkasan Masuk vs Keluar untuk satu bulan. {@code month} format "YYYY-MM";
+     * null/kosong = bulan berjalan.
+     */
+    @Transactional(readOnly = true)
+    public MonthlySummaryResponse monthlySummary(String accountNumber, String month) {
+        Account acc = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+
+        YearMonth ym = (month == null || month.isBlank()) ? YearMonth.now(ZONE) : YearMonth.parse(month);
+        Instant start = ym.atDay(1).atStartOfDay(ZONE).toInstant();
+        Instant end = ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant();
+
+        List<Transaction> txns = transactionRepository
+                .findByAccountIdAndCreatedAtBetween(acc.getId(), start, end);
+
+        BigDecimal totalIn = BigDecimal.ZERO;
+        BigDecimal totalOut = BigDecimal.ZERO;
+        for (Transaction t : txns) {
+            if (t.getType() == TransactionType.TRANSFER_IN) totalIn = totalIn.add(t.getAmount());
+            else if (t.getType() == TransactionType.TRANSFER_OUT) totalOut = totalOut.add(t.getAmount());
+        }
+        return MonthlySummaryResponse.builder()
+                .month(ym.toString()).totalIn(totalIn).totalOut(totalOut)
+                .build();
+    }
+
+    /** Terjemahkan filter FE ("IN"/"OUT"/"MASUK"/"KELUAR") ke TransactionType, atau null. */
+    private TransactionType parseType(String type) {
+        if (type == null || type.isBlank() || type.equalsIgnoreCase("ALL") || type.equalsIgnoreCase("SEMUA")) {
+            return null;
+        }
+        String t = type.trim().toUpperCase();
+        return switch (t) {
+            case "IN", "MASUK", "TRANSFER_IN" -> TransactionType.TRANSFER_IN;
+            case "OUT", "KELUAR", "TRANSFER_OUT" -> TransactionType.TRANSFER_OUT;
+            default -> null;
+        };
+    }
+}

@@ -1,0 +1,35 @@
+package com.smbc.banking.repository;
+
+import com.smbc.banking.entity.Account;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface AccountRepository extends JpaRepository<Account, Long> {
+
+    Optional<Account> findByAccountNumber(String accountNumber);
+
+    List<Account> findByUserId(Long userId);
+
+    /**
+     * PESSIMISTIC_WRITE lock (SELECT ... FOR UPDATE) untuk mencegah dua transfer
+     * bersamaan membaca saldo lama & keduanya sukses (double-spend).
+     *
+     * Alternatif: OPTIMISTIC (dengan @Version di BaseEntity). Trade-off:
+     *   - Pessimistic: aman, tapi bisa deadlock kalau lock order tidak konsisten.
+     *   - Optimistic : throughput lebih baik, tapi harus retry saat konflik.
+     *
+     * Untuk transfer, kami pakai pessimistic + selalu lock nomor rekening
+     * yang lebih kecil dulu (ordering) → mencegah deadlock.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Account a WHERE a.accountNumber = :accountNumber")
+    Optional<Account> findByAccountNumberForUpdate(@Param("accountNumber") String accountNumber);
+}

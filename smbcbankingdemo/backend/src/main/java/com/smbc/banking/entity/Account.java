@@ -1,0 +1,74 @@
+package com.smbc.banking.entity;
+
+import com.smbc.banking.enums.AccountStatus;
+import com.smbc.banking.enums.AccountType;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.math.BigDecimal;
+
+/**
+ * Rekening bank.
+ *
+ * KENAPA BigDecimal, bukan double?
+ * Karena double punya floating-point precision issue.
+ * 0.1 + 0.2 di Java = 0.30000000000000004. Untuk uang, itu FATAL.
+ * BigDecimal = arbitrary precision, aman untuk kalkulasi finansial.
+ */
+@Entity
+@Table(name = "accounts", indexes = {
+        @Index(name = "idx_accounts_number", columnList = "account_number", unique = true),
+        @Index(name = "idx_accounts_user_id", columnList = "user_id")
+})
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Account extends BaseEntity {
+
+    @Column(name = "account_number", nullable = false, unique = true, length = 20)
+    private String accountNumber;
+
+    /**
+     * Many-to-One: banyak Account bisa dimiliki satu User.
+     * FetchType.LAZY penting: jangan auto-load User tiap kali kita ambil Account.
+     */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fk_accounts_user"))
+    private User user;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_type", nullable = false, length = 20)
+    private AccountType accountType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private AccountStatus status = AccountStatus.ACTIVE;
+
+    /**
+     * Saldo: precision 19, scale 4 → cukup untuk trilyunan rupiah dengan 4 desimal.
+     * Skala 4 lazim di banking (mata uang tertentu punya sub-cent, plus rounding buffer).
+     */
+    @Column(nullable = false, precision = 19, scale = 4)
+    @Builder.Default
+    private BigDecimal balance = BigDecimal.ZERO;
+
+    @Column(length = 3, nullable = false)
+    @Builder.Default
+    private String currency = "IDR";
+
+    public void credit(BigDecimal amount) {
+        this.balance = this.balance.add(amount);
+    }
+
+    public void debit(BigDecimal amount) {
+        this.balance = this.balance.subtract(amount);
+    }
+
+    public boolean canDebit(BigDecimal amount) {
+        return this.status == AccountStatus.ACTIVE
+                && this.balance.compareTo(amount) >= 0;
+    }
+}
