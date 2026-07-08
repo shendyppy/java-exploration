@@ -1,7 +1,7 @@
 package com.smbc.banking.dto.request;
 
+import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountType;
-import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 @Getter
@@ -11,8 +11,14 @@ import lombok.*;
 @Builder
 public class OpenAccountRequest {
 
-    @NotNull
+    /** Null → dianggap SAVINGS. Pocket selalu SAVINGS (tabungan tujuan). */
     private AccountType accountType;
 
-    private String currency;   // default "IDR" kalau null
+    private String currency;            // default "IDR" kalau null
+
+    /** Null → MAIN. POCKET wajib punya {@link #name} (divalidasi di service). */
+    private AccountCategory category;
+
+    /** Nama pocket. Hanya wajib saat category = POCKET. */
+    private String name;
 }

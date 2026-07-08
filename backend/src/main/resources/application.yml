@@ -1,6 +1,6 @@
 spring:
   application:
-    name: smbc-banking
+    name: nabunk
   profiles:
     active: local
 

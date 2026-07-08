@@ -4,17 +4,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { currencyMeta, formatMinor, formatMoneyMinor, minorToDecimalString, toMinorUnits } from "@/lib/money";
 import { initials } from "@/lib/auth";
-import AppShell from "@/components/AppShell";
-import { Alert, DStepper, Field, Icon, Select, Spinner } from "@/components/ui";
+import { accountLabel } from "@/lib/account";
+import { brand } from "@/lib/brand";
+import AppShell from "@/components/templates/app-shell";
+import { Icon, Spinner } from "@/components/atoms";
+import { Alert, DStepper, Field, Select } from "@/components/molecules";
 
-type Account = { id: number; accountNumber: string; accountType: string; status: string; balance: string; currency: string };
+type Account = { id: number; accountNumber: string; accountType: string; status: string; balance: string; currency: string; name?: string | null; category?: "MAIN" | "POCKET" };
 type Inquiry = { accountNumber: string; accountHolderName: string; currency: string; status: string };
 type Txn = { referenceId: string; amount: string; balanceAfter: string; counterpartyAccount: string; createdAt: string };
 // Penerima transfer terbaru dari BE (AccountService#recentRecipients).
 type Recipient = { accountNumber: string; accountHolderName: string; lastTransferAt: string };
 
 const STEPS = ["Tujuan", "Detail", "Konfirmasi", "Selesai"];
-const TYPE_LABEL: Record<string, string> = { SAVINGS: "Tabungan", CHECKING: "Giro", DEPOSIT: "Deposito" };
 const PRESETS = [50000, 100000, 250000, 500000];
 
 // Label waktu relatif untuk daftar penerima ("Kemarin", "3 hari lalu", dst).
@@ -84,7 +86,7 @@ function TransferInner() {
 
   const sourceOptions = accounts.map((a) => ({
     value: a.accountNumber,
-    label: `${TYPE_LABEL[a.accountType] ?? a.accountType} · ${a.accountNumber}`,
+    label: `${accountLabel(a)} · ${a.accountNumber}`,
     sub: `Saldo ${formatMoneyMinor(toMinorUnits(a.balance, currencyMeta(a.currency).fraction), a.currency)}`,
     icon: "account_balance",
   }));
@@ -161,7 +163,7 @@ function TransferInner() {
                   daftar penerima panjang (masalah UX lama: harus scroll untuk ketik). */}
               <div>
                 <h2 style={{ marginBottom: 4 }}>Rekening Tujuan</h2>
-                <p className="muted" style={{ marginBottom: 24 }}>Masukkan nomor rekening SMBC penerima, lalu verifikasi.</p>
+                <p className="muted" style={{ marginBottom: 24 }}>{`Masukkan nomor rekening ${brand.name} penerima, lalu verifikasi.`}</p>
 
                 <label className="label" style={{ display: "block", marginBottom: 8 }}>Nomor Rekening</label>
                 <div style={{ display: "flex", gap: 10 }}>
@@ -181,7 +183,7 @@ function TransferInner() {
                     <span className="avatar-round">{initials(recipient.accountHolderName)}</span>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 15, fontWeight: 700 }}>{recipient.accountHolderName}</div>
-                      <div style={{ fontSize: 12.5, color: "#4e6357" }}>SMBC · {recipient.accountNumber}</div>
+                      <div style={{ fontSize: 12.5, color: "#4e6357" }}>{brand.name} · {recipient.accountNumber}</div>
                     </div>
                     <Icon name="verified" size={24} color="var(--primary)" />
                   </div>
@@ -233,7 +235,7 @@ function TransferInner() {
                 <span className="avatar-round">{initials(recipient?.accountHolderName)}</span>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 14.5, fontWeight: 700 }}>{recipient?.accountHolderName}</div>
-                  <div className="muted">SMBC · {recipient?.accountNumber}</div>
+                  <div className="muted">{brand.name} · {recipient?.accountNumber}</div>
                 </div>
                 <button className="btn btn-ghost btn-sm" onClick={() => setStep(0)}>Ubah</button>
               </div>
@@ -285,7 +287,7 @@ function TransferInner() {
                 </div>
                 <div style={{ padding: "6px 18px" }}>
                   <div className="srow"><span className="k">Penerima</span><span className="v">{recipient?.accountHolderName}</span></div>
-                  <div className="srow"><span className="k">Bank · Rekening</span><span className="v tnum">SMBC · {toAccountNumber}</span></div>
+                  <div className="srow"><span className="k">Bank · Rekening</span><span className="v tnum">{brand.name} · {toAccountNumber}</span></div>
                   <div className="srow"><span className="k">Sumber Dana</span><span className="v tnum">{fromAccountNumber}</span></div>
                   <div className="srow"><span className="k">Berita</span><span className="v">{note || "—"}</span></div>
                   <div className="srow"><span className="k">Biaya Admin</span><span className="v" style={{ color: "var(--primary)" }}>Gratis</span></div>
@@ -323,7 +325,7 @@ function TransferInner() {
 
               <div style={{ border: "1px dashed #d3ded8", borderRadius: 16, padding: "18px 20px", textAlign: "left", background: "var(--surface-softer)" }}>
                 <div className="srow" style={{ borderTop: "none" }}><span className="k">No. Referensi</span><span className="v tnum" style={{ fontSize: 12 }}>{receipt.referenceId}</span></div>
-                <div className="srow"><span className="k">Rekening Tujuan</span><span className="v tnum">SMBC · {receipt.counterpartyAccount}</span></div>
+                <div className="srow"><span className="k">Rekening Tujuan</span><span className="v tnum">{brand.name} · {receipt.counterpartyAccount}</span></div>
                 <div className="srow"><span className="k">Saldo Akhir</span><span className="v tnum">{formatMoneyMinor(toMinorUnits(receipt.balanceAfter, fraction), currency)}</span></div>
                 <div className="srow"><span className="k">Waktu</span><span className="v">{new Date(receipt.createdAt).toLocaleString("id-ID")}</span></div>
                 <div className="srow"><span className="k">Status</span><span className="v" style={{ color: "var(--primary)" }}>Berhasil</span></div>

@@ -3,10 +3,13 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { currencyMeta, formatMoneyMinor, toMinorUnits } from "@/lib/money";
-import AppShell from "@/components/AppShell";
-import { Alert, EmptyState, Field, Icon, LabeledSelect, Modal, Skeleton, Spinner } from "@/components/ui";
+import { accountLabel } from "@/lib/account";
+import AppShell from "@/components/templates/app-shell";
+import { Icon, Skeleton, Spinner } from "@/components/atoms";
+import { Alert, EmptyState, Field, LabeledSelect } from "@/components/molecules";
+import { Modal } from "@/components/organisms";
 
-type Account = { id: number; accountNumber: string; accountType: string; currency: string; balance: string };
+type Account = { id: number; accountNumber: string; accountType: string; currency: string; balance: string; name?: string | null; category?: "MAIN" | "POCKET" };
 // Field lengkap sesuai TransactionResponse BE (referenceId/status/balanceAfter dipakai Modal detail).
 type Txn = {
   id: number; type: string; status: string; amount: string; balanceAfter: string | null;
@@ -17,7 +20,6 @@ type Summary = { month: string; totalIn: string; totalOut: string };
 type Filter = "ALL" | "IN" | "OUT";
 
 const PAGE_SIZE = 5;
-const TYPE_LABEL: Record<string, string> = { SAVINGS: "Tabungan", CHECKING: "Giro", DEPOSIT: "Deposito" };
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "ALL", label: "Semua" }, { key: "IN", label: "Masuk" }, { key: "OUT", label: "Keluar" },
 ];
@@ -150,7 +152,7 @@ function TransactionsInner() {
 
   const options = accounts.map((a) => ({
     value: a.accountNumber,
-    label: `${TYPE_LABEL[a.accountType] ?? a.accountType} · ${a.accountNumber}`,
+    label: `${accountLabel(a)} · ${a.accountNumber}`,
     sub: `Saldo ${formatMoneyMinor(toMinorUnits(a.balance, currencyMeta(a.currency).fraction), a.currency)}`,
   }));
 
@@ -178,7 +180,7 @@ function TransactionsInner() {
         <div className="hero" style={{ padding: "22px 26px" }}>
           <div className="between" style={{ flexWrap: "wrap", gap: 16 }}>
             <div>
-              <div style={{ fontSize: 13, color: "rgba(255,255,255,.8)" }}>{acct ? `${TYPE_LABEL[acct.accountType] ?? acct.accountType} · ${acct.accountNumber}` : "Memuat…"}</div>
+              <div style={{ fontSize: 13, color: "rgba(255,255,255,.8)" }}>{acct ? `${accountLabel(acct)} · ${acct.accountNumber}` : "Memuat…"}</div>
               <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-.8px" }} className="tnum">{acct ? formatMoneyMinor(toMinorUnits(acct.balance, fraction), currency) : "—"}</div>
             </div>
             <div style={{ display: "flex", gap: 20, alignItems: "center" }}>

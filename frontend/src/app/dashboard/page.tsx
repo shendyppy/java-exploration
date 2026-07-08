@@ -2,17 +2,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { accountLabel } from "@/lib/account";
 import { currencyMeta, formatMoneyMinor, toMinorUnits } from "@/lib/money";
-import AppShell from "@/components/AppShell";
-import { Alert, Card, EmptyState, Icon, Panel, Skeleton, Spinner } from "@/components/ui";
+import AppShell from "@/components/templates/app-shell";
+import { Card, Icon, Skeleton, Spinner } from "@/components/atoms";
+import { Alert, EmptyState, Field, Panel } from "@/components/molecules";
+import { Modal } from "@/components/organisms";
 
-type Account = { id: number; accountNumber: string; accountType: string; status: string; balance: string; currency: string };
+type Account = { id: number; accountNumber: string; accountType: string; status: string; balance: string; currency: string; name?: string | null; category?: "MAIN" | "POCKET" };
 type CardT = { id: number; maskedNumber: string; network: string; cardType: string; productName: string; holderName: string; expiry: string; status: string };
 type Txn = { id: number; type: string; amount: string; counterpartyAccount: string; description: string | null; createdAt: string };
 type SpendPoint = { label: string; total: string; month: number; year: number };
 type Page<T> = { content: T[] };
-
-const TYPE_LABEL: Record<string, string> = { SAVINGS: "Tabungan", CHECKING: "Giro", DEPOSIT: "Deposito" };
 
 // Format ringkas untuk grafik/ringkasan: "Rp 3,2 jt".
 function compactIDR(v: string | number): string {
@@ -30,8 +31,12 @@ export default function DashboardPage() {
   const [spending, setSpending] = useState<SpendPoint[] | null>(null);
   const [recent, setRecent] = useState<Txn[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
   const [hideBalance, setHideBalance] = useState(false);
+  // --- buat pocket (modal konfirmasi + nama) ---
+  const [pocketOpen, setPocketOpen] = useState(false);
+  const [pocketName, setPocketName] = useState("");
+  const [pocketSaving, setPocketSaving] = useState(false);
+  const [pocketErr, setPocketErr] = useState<string | null>(null);
 
   function load() {
     api<CardT[]>("GET", "/api/cards/me").then(setCards).catch(() => setCards([]));
@@ -54,14 +59,24 @@ export default function DashboardPage() {
     return [...map.entries()];
   }, [accounts]);
 
-  async function openAccount() {
-    setOpening(true); setErr(null);
-    try { await api("POST", "/api/accounts", { accountType: "SAVINGS", currency: "IDR" }); load(); }
-    catch (e: any) { setErr(e.message); } finally { setOpening(false); }
+  async function createPocket() {
+    const name = pocketName.trim();
+    if (name.length < 2) { setPocketErr("Nama pocket minimal 2 karakter"); return; }
+    setPocketSaving(true); setPocketErr(null);
+    try {
+      await api("POST", "/api/accounts", { category: "POCKET", name, currency: "IDR" });
+      setPocketOpen(false); setPocketName(""); setPocketErr(null); load();
+    } catch (e: any) { setPocketErr(e.message); } finally { setPocketSaving(false); }
+  }
+
+  function closePocket() {
+    setPocketOpen(false); setPocketName(""); setPocketErr(null);
   }
 
   const mask = (s: string) => (hideBalance ? "•••••••" : s);
   const card = cards?.[0] ?? null;
+  const mainCount = (accounts ?? []).filter((a) => a.category !== "POCKET").length;
+  const pocketCount = (accounts ?? []).filter((a) => a.category === "POCKET").length;
 
   // Grafik: nilai numerik + % perubahan bulan ini vs bulan lalu.
   const chart = (spending ?? []).map((p) => ({ label: p.label, val: Number(p.total) }));
@@ -81,7 +96,7 @@ export default function DashboardPage() {
             <div className="hero-blob" style={{ right: -60, top: -60, width: 220, height: 220 }} />
             <div className="hero-blob" style={{ right: 60, bottom: -90, width: 180, height: 180, background: "rgba(255,255,255,.05)" }} />
             <div className="between" style={{ position: "relative", zIndex: 2 }}>
-              <div style={{ fontSize: 14, color: "rgba(255,255,255,.82)" }}>Total Saldo{accounts ? ` · ${accounts.length} Rekening` : ""}</div>
+              <div style={{ fontSize: 14, color: "rgba(255,255,255,.82)" }}>Total Saldo{accounts ? ` · ${mainCount} Rekening${pocketCount > 0 ? ` + ${pocketCount} Pocket` : ""}` : ""}</div>
               <button className="icon-btn" style={{ background: "rgba(255,255,255,.18)", border: "none", color: "#fff" }} onClick={() => setHideBalance((h) => !h)}>
                 <Icon name={hideBalance ? "visibility_off" : "visibility"} />
               </button>
@@ -94,7 +109,10 @@ export default function DashboardPage() {
             <div className="cluster" style={{ position: "relative", zIndex: 2 }}>
               {(accounts ?? []).map((a) => (
                 <div className="acct-mini" key={a.id}>
-                  <div style={{ fontSize: 12.5, color: "rgba(255,255,255,.78)" }}>{TYPE_LABEL[a.accountType] ?? a.accountType} · {a.accountNumber}</div>
+                  <div style={{ fontSize: 12.5, color: "rgba(255,255,255,.78)", display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{accountLabel(a)} · {a.accountNumber}</span>
+                    {a.category === "POCKET" && <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: ".5px", background: "rgba(255,255,255,.2)", padding: "2px 6px", borderRadius: 100, flex: "none" }}>POCKET</span>}
+                  </div>
                   <div style={{ fontSize: 19, fontWeight: 700, marginTop: 3 }} className="tnum">{mask(formatMoneyMinor(toMinorUnits(a.balance, currencyMeta(a.currency).fraction), a.currency))}</div>
                 </div>
               ))}
@@ -128,10 +146,10 @@ export default function DashboardPage() {
           {[
             { label: "Transfer", icon: "sync_alt", bg: "var(--primary-soft)", color: "var(--primary)", go: () => router.push("/transfer") },
             { label: "Mutasi", icon: "receipt_long", bg: "#eaf1fb", color: "#3a7bd5", go: () => router.push("/transactions") },
-            { label: "Rekening Baru", icon: "add_card", bg: "#fff4e6", color: "var(--amber)", go: openAccount },
+            { label: "Pocket Baru", icon: "savings", bg: "#fff4e6", color: "var(--amber)", go: () => { setPocketErr(null); setPocketName(""); setPocketOpen(true); } },
           ].map((q) => (
-            <button key={q.label} className="quick" onClick={q.go} disabled={opening && q.label === "Rekening Baru"}>
-              <span className="quick-ic" style={{ background: q.bg, color: q.color }}>{opening && q.label === "Rekening Baru" ? <Spinner /> : <Icon name={q.icon} size={25} />}</span>
+            <button key={q.label} className="quick" onClick={q.go} disabled={pocketSaving && q.label === "Pocket Baru"}>
+              <span className="quick-ic" style={{ background: q.bg, color: q.color }}>{pocketSaving && q.label === "Pocket Baru" ? <Spinner /> : <Icon name={q.icon} size={25} />}</span>
               <span style={{ fontSize: 13, fontWeight: 600, color: "#2a362f" }}>{q.label}</span>
             </button>
           ))}
@@ -191,6 +209,35 @@ export default function DashboardPage() {
               )}
           </Panel>
         </div>
+
+        {/* Buat pocket baru — rekening utama tetap satu; pocket = sub-rekening bernama. */}
+        <Modal
+          open={pocketOpen}
+          onClose={closePocket}
+          title="Buat Pocket Baru"
+          width={420}
+          footer={
+            <>
+              <button className="btn btn-outline btn-sm" onClick={closePocket} disabled={pocketSaving}>Batal</button>
+              <button className="btn btn-sm" onClick={createPocket} disabled={pocketSaving || pocketName.trim().length < 2}>
+                {pocketSaving ? <><Spinner /> Membuat</> : <><Icon name="add" size={18} /> Buat pocket</>}
+              </button>
+            </>
+          }
+        >
+          <p className="muted" style={{ margin: "0 0 16px" }}>Pocket adalah sub-rekening untuk menabung tujuan tertentu (mis. liburan, darurat). Rekening utama Anda tetap satu.</p>
+          <Field label="Nama pocket" error={pocketErr} hint="Maks. 60 karakter">
+            <input
+              className="input"
+              value={pocketName}
+              onChange={(e) => { setPocketName(e.target.value); setPocketErr(null); }}
+              placeholder="mis. Liburan, Darurat"
+              maxLength={60}
+              autoFocus
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); createPocket(); } }}
+            />
+          </Field>
+        </Modal>
       </div>
     </AppShell>
   );

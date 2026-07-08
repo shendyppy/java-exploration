@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { brand } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "SMBC Digital Banking",
-  description: "Perbankan digital yang aman, cepat, dan transparan.",
+  title: `${brand.name} — ${brand.tagline}`,
+  description: `${brand.name}: perbankan digital yang aman, cepat, dan transparan.`,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -29,8 +29,8 @@ import java.util.List;
  * Seed data untuk profile "local". Tidak jalan di prod (guard @Profile).
  *
  * Login:
- *   alice@smbc.test / password123  → rekening 8001111111111
- *   bob@smbc.test   / password123  → rekening 8002222222222
+ *   alice@nabunk.test / password123  → rekening 8001111111111
+ *   bob@nabunk.test   / password123  → rekening 8002222222222
  *
  * Juga men-seed kartu debit + riwayat transaksi historis (dibackdate) supaya
  * fitur Kartu, Arus Pengeluaran, dan Mutasi punya data yang terlihat.
@@ -54,41 +54,51 @@ public class DataSeeder implements CommandLineRunner {
         if (userRepository.count() > 0) return;
 
         User alice = userRepository.save(User.builder()
-                .fullName("Alice Wibowo").email("alice@smbc.test").phoneNumber("+628111111111")
+                .fullName("Alice Wibowo").email("alice@nabunk.test").phoneNumber("+628111111111")
                 .passwordHash(passwordEncoder.encode("password123"))
                 .role(User.Role.CUSTOMER).active(true).build());
 
         User bob = userRepository.save(User.builder()
-                .fullName("Bob Santoso").email("bob@smbc.test").phoneNumber("+628222222222")
+                .fullName("Bob Santoso").email("bob@nabunk.test").phoneNumber("+628222222222")
                 .passwordHash(passwordEncoder.encode("password123"))
                 .role(User.Role.CUSTOMER).active(true).build());
 
         Account aliceAcc = accountRepository.save(Account.builder()
                 .accountNumber("8001111111111").user(alice)
                 .accountType(AccountType.SAVINGS).status(AccountStatus.ACTIVE)
-                .balance(new BigDecimal("5000000.0000")).currency("IDR").build());
+                .balance(new BigDecimal("5000000.0000")).currency("IDR")
+                .category(AccountCategory.MAIN).build());
 
         Account bobAcc = accountRepository.save(Account.builder()
                 .accountNumber("8002222222222").user(bob)
                 .accountType(AccountType.SAVINGS).status(AccountStatus.ACTIVE)
-                .balance(new BigDecimal("1000000.0000")).currency("IDR").build());
+                .balance(new BigDecimal("1000000.0000")).currency("IDR")
+                .category(AccountCategory.MAIN).build());
+
+        // Demo pocket: sub-rekening tabungan tujuan ("Liburan") supaya fitur pocket
+        // terlihat saat pertama login. Pocket = Account dengan category POCKET.
+        accountRepository.save(Account.builder()
+                .accountNumber("8001119999999").user(alice)
+                .accountType(AccountType.SAVINGS).status(AccountStatus.ACTIVE)
+                .balance(new BigDecimal("750000.0000")).currency("IDR")
+                .category(AccountCategory.POCKET).name("Liburan").build());
 
         seedCards(aliceAcc, bobAcc);
         seedHistory(aliceAcc);
         seedNotifications(alice);
 
-        log.info("Seed data selesai — login: alice@smbc.test / password123");
+        log.info("Seed data selesai — login: alice@nabunk.test / password123");
     }
 
     private void seedCards(Account aliceAcc, Account bobAcc) {
         cardRepository.save(Card.builder()
                 .account(aliceAcc).cardType(CardType.DEBIT).network("VISA")
-                .productName("SMBC Platinum").binPrefix("5312").last4("4821")
+                .productName("Nabunk Platinum").binPrefix("5312").last4("4821")
                 .expiryMonth(9).expiryYear(2029).status(CardStatus.ACTIVE).build());
 
         cardRepository.save(Card.builder()
                 .account(bobAcc).cardType(CardType.DEBIT).network("Mastercard")
-                .productName("SMBC Gold").binPrefix("4700").last4("1180")
+                .productName("Nabunk Gold").binPrefix("4700").last4("1180")
                 .expiryMonth(12).expiryYear(2028).status(CardStatus.ACTIVE).build());
     }
 
@@ -135,7 +145,7 @@ public class DataSeeder implements CommandLineRunner {
         notificationRepository.save(Notification.builder()
                 .user(alice)
                 .category(NotificationCategory.WELCOME)
-                .title("Selamat datang di SMBC Digital")
+                .title("Selamat datang di Nabunk")
                 .body("Akun Anda siap digunakan. Coba transfer pertama Anda!")
                 .build());
     }
