@@ -1,5 +1,6 @@
 package com.smbc.banking.entity;
 
+import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountStatus;
 import com.smbc.banking.enums.AccountType;
 import jakarta.persistence.*;
@@ -58,6 +59,20 @@ public class Account extends BaseEntity {
     @Column(length = 3, nullable = false)
     @Builder.Default
     private String currency = "IDR";
+
+    /**
+     * Kategori: MAIN (rekening inti, maks 1/user) atau POCKET (sub-rekening
+     * tabungan tujuan, wajib bernama). Default MAIN menjaga kompatibilitas data
+     * lama yang tak memiliki kategori.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private AccountCategory category = AccountCategory.MAIN;
+
+    /** Nama pocket (mis. "Liburan"). Null untuk rekening utama. */
+    @Column(length = 60)
+    private String name;
 
     public void credit(BigDecimal amount) {
         this.balance = this.balance.add(amount);

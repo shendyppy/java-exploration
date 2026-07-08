@@ -3,9 +3,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getUser, initials, isAuthed, logout, saveSession, SessionUser } from "@/lib/auth";
 import { api } from "@/lib/api";
+import { brand } from "@/lib/brand";
 import { fetchNotifications, markNotificationsRead, NotificationItem } from "@/lib/notifications";
 import { openNotificationStream } from "@/lib/sse";
-import { Alert, Dropdown, Field, Icon, Modal, Spinner } from "@/components/ui";
+import { Icon, Spinner } from "@/components/atoms";
+import { Alert, Field } from "@/components/molecules";
+import { Dropdown, Modal } from "@/components/organisms";
 
 type NavKey = "dashboard" | "transfer" | "transactions";
 
@@ -149,8 +152,8 @@ export default function AppShell({ active, title, sub, children }: {
       {/* SIDEBAR */}
       <aside className="sidebar">
         <div className="brand" style={{ padding: "6px 8px 24px" }}>
-          <span className="brand-mark">S</span>
-          <span>SMBC <span style={{ fontWeight: 500, color: "#8a9a92" }}>Digital</span></span>
+          <span className="brand-mark">{brand.name[0]}</span>
+          <span>{brand.name} <span style={{ fontWeight: 500, color: "#8a9a92" }}>{brand.tagline}</span></span>
         </div>
         <div className="nav-section">MENU</div>
         <nav style={{ display: "grid", gap: 4 }}>
@@ -166,7 +169,7 @@ export default function AppShell({ active, title, sub, children }: {
           <div style={{ position: "absolute", right: -30, top: -30, width: 100, height: 100, borderRadius: "50%", background: "rgba(255,255,255,.08)" }} />
           <Icon name="support_agent" size={22} style={{ background: "rgba(255,255,255,.2)", padding: 7, borderRadius: 10 }} />
           <div style={{ fontWeight: 700, fontSize: 14, margin: "10px 0 3px" }}>Butuh bantuan?</div>
-          <div style={{ fontSize: 12.5, color: "rgba(255,255,255,.8)", lineHeight: 1.4, marginBottom: 11 }}>Halo SMBC 24/7 siap membantu.</div>
+          <div style={{ fontSize: 12.5, color: "rgba(255,255,255,.8)", lineHeight: 1.4, marginBottom: 11 }}>{`Halo ${brand.name} 24/7 siap membantu.`}</div>
           <button style={{ width: "100%", height: 34, border: "none", borderRadius: 9, background: "#fff", color: "#0a6535", fontWeight: 700, fontSize: 13, cursor: "pointer" }} onClick={() => { setCSent(false); setContactOpen(true); }}>Hubungi kami</button>
         </div>
       </aside>
@@ -184,8 +187,8 @@ export default function AppShell({ active, title, sub, children }: {
           <Dropdown
             align="right"
             panelWidth={380}
-            button={({ toggle }) => (
-              <button className="icon-btn" aria-label="notifikasi" onClick={toggle} style={{ position: "relative" }}>
+            button={() => (
+              <button className="icon-btn" aria-label="notifikasi" style={{ position: "relative" }}>
                 <Icon name="notifications" size={22} color="#3a4a42" />
                 {unread > 0 && <span className="bell-badge">{unread > 9 ? "9+" : unread}</span>}
               </button>
@@ -224,8 +227,8 @@ export default function AppShell({ active, title, sub, children }: {
           <Dropdown
             align="right"
             panelWidth={260}
-            button={({ toggle, open }) => (
-              <button className="user-pill" onClick={toggle} aria-label="menu profil">
+            button={({ open }) => (
+              <button className="user-pill" aria-label="menu profil">
                 <div className="avatar-sq">{initials(user?.fullName)}</div>
                 <div style={{ lineHeight: 1.25, textAlign: "left" }} className="hide-mobile">
                   <div style={{ fontSize: 14, fontWeight: 700 }}>{firstName}</div>
@@ -312,7 +315,7 @@ export default function AppShell({ active, title, sub, children }: {
       <Modal
         open={contactOpen}
         onClose={() => setContactOpen(false)}
-        title="Halo SMBC 24/7"
+        title={`Halo ${brand.name} 24/7`}
         width={440}
         footer={cSent
           ? <button className="btn btn-sm" onClick={() => setContactOpen(false)}>Selesai</button>
@@ -324,14 +327,14 @@ export default function AppShell({ active, title, sub, children }: {
               <Icon name="check_circle" size={36} color="var(--primary)" />
             </div>
             <h3>Pesan terkirim</h3>
-            <p className="muted" style={{ margin: 0 }}>Terima kasih telah menghubungi kami. Tim SMBC akan merespons via email/telepon terdaftar segera.</p>
+            <p className="muted" style={{ margin: 0 }}>Terima kasih telah menghubungi kami. Tim {brand.name} akan merespons via email/telepon terdaftar segera.</p>
           </div>
         ) : (
           <div className="stack">
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               {[
                 { icon: "call", label: "Telepon", value: "150020", bg: "var(--primary-soft)", color: "var(--primary)" },
-                { icon: "mail", label: "Email", value: "halo@smbc.co.id", bg: "#e7eefb", color: "#2b5bd7" },
+                { icon: "mail", label: "Email", value: brand.supportEmail, bg: "#e7eefb", color: "#2b5bd7" },
                 { icon: "chat", label: "WhatsApp", value: "+62 811 2000 300", bg: "#e7f6ee", color: "#0e8a44" },
                 { icon: "forum", label: "Live chat (Senin–Jumat)", value: "08.00–17.00 WIB", bg: "#fbf2e3", color: "var(--amber)" },
               ].map((c) => (

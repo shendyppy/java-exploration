@@ -1,6 +1,7 @@
 package com.smbc.banking.repository;
 
 import com.smbc.banking.entity.Account;
+import com.smbc.banking.enums.AccountCategory;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -17,6 +18,9 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     Optional<Account> findByAccountNumber(String accountNumber);
 
     List<Account> findByUserId(Long userId);
+
+    /** Menegakkan invariant "maksimal 1 rekening utama (MAIN) per user". */
+    boolean existsByUserIdAndCategory(Long userId, AccountCategory category);
 
     /**
      * PESSIMISTIC_WRITE lock (SELECT ... FOR UPDATE) untuk mencegah dua transfer

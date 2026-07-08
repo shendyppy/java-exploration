@@ -1,11 +1,14 @@
 package com.smbc.banking.service;
 
 import com.smbc.banking.dto.request.LoginRequest;
+import com.smbc.banking.dto.request.OpenAccountRequest;
 import com.smbc.banking.dto.request.RegisterRequest;
 import com.smbc.banking.dto.request.UpdateProfileRequest;
 import com.smbc.banking.dto.response.AuthResponse;
 import com.smbc.banking.dto.response.UserResponse;
 import com.smbc.banking.entity.User;
+import com.smbc.banking.enums.AccountCategory;
+import com.smbc.banking.enums.AccountType;
 import com.smbc.banking.enums.NotificationCategory;
 import com.smbc.banking.exception.BusinessException;
 import com.smbc.banking.repository.UserRepository;
@@ -24,6 +27,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
     private final NotificationService notificationService;
+    private final AccountService accountService;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -45,9 +49,16 @@ public class AuthService {
                 .build();
 
         User saved = userRepository.save(user);
+        // Rekening utama (MAIN) dibuat sekali otomatis per user → "rekening tetap 1".
+        // Pocket dibuat terpisah lewat POST /api/accounts (alur konfirmasi + nama).
+        accountService.openAccount(saved.getEmail(), OpenAccountRequest.builder()
+                .accountType(AccountType.SAVINGS)
+                .category(AccountCategory.MAIN)
+                .currency("IDR")
+                .build());
         AuthResponse resp = buildAuthResponse(saved);
         notificationService.notify(saved.getId(), NotificationCategory.WELCOME,
-                "Selamat datang di SMBC Digital",
+                "Selamat datang di Nabunk",
                 "Akun Anda siap digunakan. Mulai dengan transfer pertama Anda!", null);
         return resp;
     }

@@ -10,10 +10,12 @@ import com.smbc.banking.dto.response.TransferRecipientResponse;
 import com.smbc.banking.entity.Account;
 import com.smbc.banking.entity.Transaction;
 import com.smbc.banking.entity.User;
+import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountStatus;
 import com.smbc.banking.enums.AccountType;
 import com.smbc.banking.enums.NotificationCategory;
 import com.smbc.banking.enums.TransactionType;
+import com.smbc.banking.exception.BusinessException;
 import com.smbc.banking.exception.ResourceNotFoundException;
 import com.smbc.banking.repository.AccountRepository;
 import com.smbc.banking.repository.TransactionRepository;
@@ -22,6 +24,7 @@ import com.smbc.banking.util.AccountNumberGenerator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,20 +51,46 @@ public class AccountService {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User tidak ditemukan"));
 
+        AccountCategory category = req.getCategory() != null ? req.getCategory() : AccountCategory.MAIN;
+
+        // MAIN dibatasi tepat 1 per user: rekening utama dibuat sekali (saat register),
+        // jadi upaya membuat MAIN kedua = konflik (409), bukan error server.
+        if (category == AccountCategory.MAIN
+                && accountRepository.existsByUserIdAndCategory(user.getId(), AccountCategory.MAIN)) {
+            throw new BusinessException("Rekening utama sudah ada", HttpStatus.CONFLICT);
+        }
+
+        // Pocket wajib bernama; accountType-nya selalu SAVINGS (tabungan tujuan).
+        String name = req.getName();
+        if (category == AccountCategory.POCKET && (name == null || name.isBlank())) {
+            throw new BusinessException("Nama pocket wajib diisi", HttpStatus.BAD_REQUEST);
+        }
+
         Account account = Account.builder()
                 .accountNumber(accountNumberGenerator.generate())
                 .user(user)
-                .accountType(req.getAccountType())
+                .accountType(category == AccountCategory.POCKET
+                        ? AccountType.SAVINGS
+                        : (req.getAccountType() != null ? req.getAccountType() : AccountType.SAVINGS))
                 .status(AccountStatus.ACTIVE)
                 .balance(BigDecimal.ZERO)
                 .currency(req.getCurrency() != null ? req.getCurrency() : "IDR")
+                .category(category)
+                .name(category == AccountCategory.POCKET ? name.trim() : null)
                 .build();
 
         Account saved = accountRepository.save(account);
-        notificationService.notify(user.getId(), NotificationCategory.ACCOUNT,
-                "Rekening baru dibuka",
-                typeLabel(saved.getAccountType()) + " · " + saved.getAccountNumber(),
-                saved.getAccountNumber());
+        if (category == AccountCategory.POCKET) {
+            notificationService.notify(user.getId(), NotificationCategory.ACCOUNT,
+                    "Pocket baru dibuat",
+                    name.trim() + " · " + saved.getAccountNumber(),
+                    saved.getAccountNumber());
+        } else {
+            notificationService.notify(user.getId(), NotificationCategory.ACCOUNT,
+                    "Rekening baru dibuka",
+                    typeLabel(saved.getAccountType()) + " · " + saved.getAccountNumber(),
+                    saved.getAccountNumber());
+        }
         return AccountResponse.from(saved);
     }
 
