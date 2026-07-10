@@ -17,7 +17,13 @@ import * as Popover from "@radix-ui/react-popover";
    Catatan: animasi open HARUS opacity-only (lihat `.popover-content` di
    globals.css). Radix Popper men-set `transform` inline untuk memosisikan
    Content; keyframe yang menyentuh transform akan merusak posisi. */
-export function Dropdown({ button, children, align = "right", panelWidth, sideOffset = 10 }: {
+export function Dropdown({
+  button,
+  children,
+  align = "right",
+  panelWidth,
+  sideOffset = 10,
+}: {
   button: (api: { open: boolean }) => React.ReactNode;
   children: (close: () => void) => React.ReactNode;
   align?: "left" | "right";

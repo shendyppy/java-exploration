@@ -12,7 +12,12 @@ import { useClickOutside } from "@/lib/hooks/use-click-outside";
    duplikasi inline — memperbaiki pelanggaran aturan layering lama. */
 export type SelectOption = { value: string; label: string; sub?: string; icon?: string };
 
-export function Select({ value, options, onChange, placeholder = "Pilih…" }: {
+export function Select({
+  value,
+  options,
+  onChange,
+  placeholder = "Pilih…",
+}: {
   value: string;
   options: SelectOption[];
   onChange: (value: string) => void;
@@ -26,10 +31,19 @@ export function Select({ value, options, onChange, placeholder = "Pilih…" }: {
     <div className={`select ${open ? "select-open" : ""}`} ref={ref}>
       <button type="button" className="select-trigger" onClick={() => setOpen((o) => !o)}>
         {selected?.icon && (
-          <span className="select-trigger-ic"><Icon name={selected.icon} size={20} /></span>
+          <span className="select-trigger-ic">
+            <Icon name={selected.icon} size={20} />
+          </span>
         )}
-        <span className={`select-trigger-label ${selected ? "" : "select-trigger-placeholder"}`}>{selected ? selected.label : placeholder}</span>
-        <Icon name="expand_more" color="var(--muted)" className="select-caret" style={{ transform: open ? "rotate(180deg)" : "none" }} />
+        <span className={`select-trigger-label ${selected ? "" : "select-trigger-placeholder"}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <Icon
+          name="expand_more"
+          color="var(--muted)"
+          className="select-caret"
+          style={{ transform: open ? "rotate(180deg)" : "none" }}
+        />
       </button>
       {open && (
         <div className="select-menu">
@@ -37,10 +51,15 @@ export function Select({ value, options, onChange, placeholder = "Pilih…" }: {
             <div
               key={o.value}
               className={`select-option ${o.value === value ? "select-option-active" : ""}`}
-              onClick={() => { onChange(o.value); setOpen(false); }}
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
             >
               {o.icon && (
-                <span className="select-option-ic"><Icon name={o.icon} size={22} /></span>
+                <span className="select-option-ic">
+                  <Icon name={o.icon} size={22} />
+                </span>
               )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{o.label}</div>

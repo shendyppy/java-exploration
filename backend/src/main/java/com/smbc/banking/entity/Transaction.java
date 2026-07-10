@@ -1,5 +1,6 @@
 package com.smbc.banking.entity;
 
+import com.smbc.banking.enums.SpendingCategory;
 import com.smbc.banking.enums.TransactionStatus;
 import com.smbc.banking.enums.TransactionType;
 import jakarta.persistence.*;
@@ -58,4 +59,12 @@ public class Transaction extends BaseEntity {
 
     @Column(length = 255)
     private String description;
+
+    /**
+     * Kategori pengeluaran (analitik Insights). Diisi pada TRANSFER_OUT; null untuk
+     * pemasukan (TRANSFER_IN) dan data lama.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private SpendingCategory category;
 }

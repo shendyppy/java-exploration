@@ -20,6 +20,8 @@ public class TransactionResponse {
     private BigDecimal balanceAfter;
     private String counterpartyAccount;
     private String description;
+    private String category;        // enum name (mis. "BILLS") atau null
+    private String categoryLabel;   // label Indonesia atau null
     private Instant createdAt;
 
     public static TransactionResponse from(Transaction t) {
@@ -32,6 +34,8 @@ public class TransactionResponse {
                 .balanceAfter(t.getBalanceAfter())
                 .counterpartyAccount(t.getCounterpartyAccount())
                 .description(t.getDescription())
+                .category(t.getCategory() != null ? t.getCategory().name() : null)
+                .categoryLabel(t.getCategory() != null ? t.getCategory().getLabel() : null)
                 .createdAt(t.getCreatedAt())
                 .build();
     }

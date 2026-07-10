@@ -5,6 +5,8 @@ import com.smbc.banking.enums.CardType;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 /**
  * Kartu (debit/kredit) yang tertaut ke sebuah rekening.
  *
@@ -58,4 +60,18 @@ public class Card extends BaseEntity {
     @Column(nullable = false, length = 20)
     @Builder.Default
     private CardStatus status = CardStatus.ACTIVE;
+
+    /**
+     * Limit transaksi harian kartu (dalam mata uang rekening tertaut).
+     *
+     * KENAPA scale 0: nilai uang rupiah utuh, tidak butuh desimal. Default 10 jt
+     * mengikuti slider default di FE. Diterapkan oleh {@code CardLimitService}
+     * terhadap SEMUA pengeluaran (TRANSFER_OUT) dari rekening tertaut kartu ini.
+     *
+     * Skala 4 dipertahankan di kolon demi konsistensi presisi dengan kolom uang
+     * lain; nilai bisnis tetap bilangan bulat.
+     */
+    @Column(name = "daily_limit", precision = 19, scale = 4)
+    @Builder.Default
+    private BigDecimal dailyLimit = new BigDecimal("10000000");
 }

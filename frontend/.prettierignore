@@ -1,0 +1,16 @@
+# Build output & dependencies
+.next
+node_modules
+build
+dist
+out
+
+# Lockfile & build cache
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# Generated
+.next/cache

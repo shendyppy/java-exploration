@@ -1,5 +1,6 @@
 package com.smbc.banking.dto.request;
 
+import com.smbc.banking.enums.SpendingCategory;
 import jakarta.validation.constraints.*;
 import lombok.*;
 
@@ -37,4 +38,10 @@ public class TransferRequest {
      * OTP dari SMS (Twilio). Kosong untuk step-1 (server generate + kirim OTP).
      */
     private String otp;
+
+    /**
+     * Kategori pengeluaran (opsional) — disematkan ke baris TRANSFER_OUT untuk analitik
+     * Insights. Null → default TRANSFER di service.
+     */
+    private SpendingCategory category;
 }

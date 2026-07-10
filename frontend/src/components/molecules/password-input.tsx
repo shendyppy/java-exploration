@@ -8,8 +8,19 @@ export function PasswordInput(props: React.InputHTMLAttributes<HTMLInputElement>
   return (
     <div className="input-icon">
       <Icon name="lock" className="lead" />
-      <input {...props} type={show ? "text" : "password"} className="input" style={{ paddingRight: 46 }} />
-      <button type="button" className="trail" onClick={() => setShow((s) => !s)} tabIndex={-1} aria-label="toggle password">
+      <input
+        {...props}
+        type={show ? "text" : "password"}
+        className="input"
+        style={{ paddingRight: 46 }}
+      />
+      <button
+        type="button"
+        className="trail"
+        onClick={() => setShow((s) => !s)}
+        tabIndex={-1}
+        aria-label="toggle password"
+      >
         <Icon name={show ? "visibility_off" : "visibility"} />
       </button>
     </div>

@@ -3,7 +3,12 @@
    organisms). */
 
 /* ---------- Field wrapper ---------- */
-export function Field({ label, error, hint, children }: {
+export function Field({
+  label,
+  error,
+  hint,
+  children,
+}: {
   label?: string;
   error?: string | null;
   hint?: string;
@@ -13,7 +18,11 @@ export function Field({ label, error, hint, children }: {
     <div className="field">
       {label && <label className="label">{label}</label>}
       {children}
-      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+      {error ? (
+        <span className="field-error">{error}</span>
+      ) : hint ? (
+        <span className="field-hint">{hint}</span>
+      ) : null}
     </div>
   );
 }

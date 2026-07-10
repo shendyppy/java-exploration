@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -75,4 +76,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
      * di sisi database untuk volume besar.
      */
     List<Transaction> findByAccountIdAndCreatedAtBetween(Long accountId, Instant start, Instant end);
+
+    /**
+     * Total nominal transaksi sebuah rekening untuk satu jenis dalam rentang waktu.
+     * Dipakai {@code CardLimitService} untuk menghitung pengeluaran hari ini
+     * (TRANSFER_OUT) guna menegakkan limit transaksi harian kartu.
+     *
+     * coalesce(sum,0) supaya rekening yang belum bertransaksi menghasilkan 0,
+     * bukan null — menghindari NPE di aritmetika BigDecimal.
+     */
+    @Query("select coalesce(sum(t.amount), 0) from Transaction t " +
+            "where t.account.id = :accountId and t.type = :type " +
+            "and t.createdAt >= :from and t.createdAt < :to")
+    BigDecimal sumAmountByAccountAndTypeBetween(@Param("accountId") Long accountId,
+                                                @Param("type") TransactionType type,
+                                                @Param("from") Instant from,
+                                                @Param("to") Instant to);
 }

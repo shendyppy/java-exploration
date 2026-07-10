@@ -74,6 +74,10 @@ public class Account extends BaseEntity {
     @Column(length = 60)
     private String name;
 
+    /** Target nabung pocket (opsional) — untuk progress bar. Null untuk rekening utama. */
+    @Column(name = "target_amount", precision = 19, scale = 4)
+    private BigDecimal targetAmount;
+
     public void credit(BigDecimal amount) {
         this.balance = this.balance.add(amount);
     }

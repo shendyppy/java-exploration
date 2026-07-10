@@ -4,6 +4,7 @@ import com.smbc.banking.dto.request.OpenAccountRequest;
 import com.smbc.banking.dto.response.AccountInquiryResponse;
 import com.smbc.banking.dto.response.AccountResponse;
 import com.smbc.banking.dto.response.ApiResponse;
+import com.smbc.banking.dto.response.CategorySpendResponse;
 import com.smbc.banking.dto.response.MonthlySummaryResponse;
 import com.smbc.banking.dto.response.SpendingPointResponse;
 import com.smbc.banking.dto.response.TransactionResponse;
@@ -103,5 +104,31 @@ public class AccountController {
             @PathVariable String accountNumber,
             @RequestParam(required = false) String month) {
         return ResponseEntity.ok(ApiResponse.ok(accountService.monthlySummary(accountNumber, month)));
+    }
+
+    /** Pengeluaran per kategori sebulan (Insights). GET /api/accounts/{no}/spending-by-category?month=YYYY-MM */
+    @GetMapping("/{accountNumber}/spending-by-category")
+    public ResponseEntity<ApiResponse<List<CategorySpendResponse>>> spendingByCategory(
+            @PathVariable String accountNumber,
+            @RequestParam(required = false) String month) {
+        return ResponseEntity.ok(ApiResponse.ok(accountService.spendingByCategory(accountNumber, month)));
+    }
+
+    /** Top-up pocket dari Rekening Utama. POST /api/accounts/{pocketNumber}/topup body {amount} */
+    @PostMapping("/{accountNumber}/topup")
+    public ResponseEntity<ApiResponse<AccountResponse>> topup(
+            @AuthenticationPrincipal String email,
+            @PathVariable String accountNumber,
+            @Valid @RequestBody com.smbc.banking.dto.request.PocketMoveRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(accountService.topUpPocket(email, accountNumber, req.getAmount()), "Top up berhasil"));
+    }
+
+    /** Tarik pocket ke Rekening Utama. POST /api/accounts/{pocketNumber}/withdraw body {amount} */
+    @PostMapping("/{accountNumber}/withdraw")
+    public ResponseEntity<ApiResponse<AccountResponse>> withdraw(
+            @AuthenticationPrincipal String email,
+            @PathVariable String accountNumber,
+            @Valid @RequestBody com.smbc.banking.dto.request.PocketMoveRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok(accountService.withdrawPocket(email, accountNumber, req.getAmount()), "Penarikan berhasil"));
     }
 }

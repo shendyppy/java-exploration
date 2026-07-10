@@ -7,6 +7,7 @@ import com.smbc.banking.entity.Transaction;
 import com.smbc.banking.enums.AccountStatus;
 import com.smbc.banking.enums.TransactionStatus;
 import com.smbc.banking.enums.NotificationCategory;
+import com.smbc.banking.enums.SpendingCategory;
 import com.smbc.banking.enums.TransactionType;
 import com.smbc.banking.exception.BusinessException;
 import com.smbc.banking.exception.InsufficientBalanceException;
@@ -52,6 +53,7 @@ public class TransferService {
     private final OtpService otpService;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final CardLimitService cardLimitService;
 
     /**
      * Dev-only: kalau true, OTP dikembalikan di response supaya frontend bisa
@@ -139,6 +141,8 @@ public class TransferService {
         if (!sender.getCurrency().equals(receiver.getCurrency())) {
             throw new BusinessException("Mata uang tidak sama (cross-currency belum didukung)", HttpStatus.BAD_REQUEST);
         }
+        // Limit harian kartu (sebelum debit agar tidak ada pengeluaran lolos).
+        cardLimitService.enforce(sender, req.getAmount());
 
         // Debit-Credit atomic (di dalam @Transactional)
         sender.debit(req.getAmount());
@@ -155,6 +159,7 @@ public class TransferService {
                 .balanceAfter(sender.getBalance())
                 .counterpartyAccount(receiver.getAccountNumber())
                 .description(req.getDescription())
+                .category(req.getCategory() != null ? req.getCategory() : SpendingCategory.TRANSFER)
                 .build();
 
         Transaction in = Transaction.builder()

@@ -87,7 +87,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: [
-          "Hanken Grotesk",
+          "Plus Jakarta Sans",
           "system-ui",
           "-apple-system",
           "Segoe UI",
@@ -114,16 +114,13 @@ const config: Config = {
         spin: { to: { transform: "rotate(360deg)" } },
         bellPulse: {
           "0%": {
-            boxShadow:
-              "0 0 0 0 rgba(232,101,79,.55), 0 2px 6px -1px rgba(232,101,79,.55)",
+            boxShadow: "0 0 0 0 rgba(222,59,43,.55), 0 2px 6px -1px rgba(222,59,43,.55)",
           },
           "70%": {
-            boxShadow:
-              "0 0 0 8px rgba(232,101,79,0), 0 2px 6px -1px rgba(232,101,79,.55)",
+            boxShadow: "0 0 0 8px rgba(222,59,43,0), 0 2px 6px -1px rgba(222,59,43,.55)",
           },
           "100%": {
-            boxShadow:
-              "0 0 0 0 rgba(232,101,79,0), 0 2px 6px -1px rgba(232,101,79,.55)",
+            boxShadow: "0 0 0 0 rgba(222,59,43,0), 0 2px 6px -1px rgba(222,59,43,.55)",
           },
         },
       },

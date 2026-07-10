@@ -5,7 +5,7 @@
  */
 export const brand = {
   /** Nama produk yang tampil ke user. */
-  name: "Nabunk",
+  name: "nabunk",
   /** Tagline / sub-label di samping nama (mis. "Nabunk Digital Banking"). */
   tagline: "Digital Banking",
   /** Email support yang tampil di modal "Hubungi kami". */

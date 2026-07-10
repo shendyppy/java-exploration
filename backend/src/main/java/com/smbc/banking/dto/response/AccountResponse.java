@@ -19,6 +19,7 @@ public class AccountResponse {
     private String currency;
     private String name;        // nama pocket (null untuk MAIN)
     private String category;    // MAIN | POCKET
+    private BigDecimal targetAmount; // target nabung pocket (null bila tak ada)
 
     public static AccountResponse from(Account a) {
         return AccountResponse.builder()
@@ -30,6 +31,7 @@ public class AccountResponse {
                 .currency(a.getCurrency())
                 .name(a.getName())
                 .category(a.getCategory().name())
+                .targetAmount(a.getTargetAmount())
                 .build();
     }
 }
