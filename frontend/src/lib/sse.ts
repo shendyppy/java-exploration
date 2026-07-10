@@ -22,8 +22,7 @@ export function openNotificationStream<T>(handlers: Handlers<T>): () => void {
   async function connect() {
     if (stopped) return;
     controller = new AbortController();
-    const token =
-      typeof window !== "undefined" ? localStorage.getItem("smbc.access_token") : null;
+    const token = typeof window !== "undefined" ? localStorage.getItem("smbc.access_token") : null;
 
     try {
       const res = await fetch(`${API_BASE}/api/notifications/stream`, {

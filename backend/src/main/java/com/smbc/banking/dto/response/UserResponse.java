@@ -3,6 +3,8 @@ package com.smbc.banking.dto.response;
 import com.smbc.banking.entity.User;
 import lombok.*;
 
+import java.time.Instant;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -14,6 +16,7 @@ public class UserResponse {
     private String email;
     private String phoneNumber;
     private String role;
+    private Instant joinedAt;
 
     public static UserResponse from(User u) {
         return UserResponse.builder()
@@ -22,6 +25,7 @@ public class UserResponse {
                 .email(u.getEmail())
                 .phoneNumber(u.getPhoneNumber())
                 .role(u.getRole().name())
+                .joinedAt(u.getCreatedAt())
                 .build();
     }
 }

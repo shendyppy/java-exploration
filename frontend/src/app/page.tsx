@@ -8,5 +8,9 @@ export default function Home() {
   useEffect(() => {
     router.replace(isAuthed() ? "/dashboard" : "/login");
   }, [router]);
-  return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}><span className="muted">Memuat…</span></div>;
+  return (
+    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+      <span className="muted">Memuat…</span>
+    </div>
+  );
 }

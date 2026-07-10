@@ -22,6 +22,9 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     /** Menegakkan invariant "maksimal 1 rekening utama (MAIN) per user". */
     boolean existsByUserIdAndCategory(Long userId, AccountCategory category);
 
+    /** Rekening utama (MAIN) milik user — sumber/tujuan top-up & tarik pocket, buka deposito, bayar tagihan. */
+    Optional<Account> findFirstByUserIdAndCategory(Long userId, AccountCategory category);
+
     /**
      * PESSIMISTIC_WRITE lock (SELECT ... FOR UPDATE) untuk mencegah dua transfer
      * bersamaan membaca saldo lama & keduanya sukses (double-spend).

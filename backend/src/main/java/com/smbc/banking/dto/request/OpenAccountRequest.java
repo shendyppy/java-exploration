@@ -4,6 +4,8 @@ import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountType;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -21,4 +23,7 @@ public class OpenAccountRequest {
 
     /** Nama pocket. Hanya wajib saat category = POCKET. */
     private String name;
+
+    /** Target nabung pocket (opsional). */
+    private BigDecimal targetAmount;
 }

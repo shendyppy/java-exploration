@@ -7,7 +7,14 @@ import { Card } from "@/components/atoms";
    grid `align-items:stretch` → kedua tile sejajar tinggi. Slot `desc`
    (sub-line di bawah title) dibuat eksplisit supaya KEDUA tile punya
    struktur header [title + desc] yang setara — title selalu sejajar. */
-export function Panel({ title, desc, extra, children, className, bodyClassName }: {
+export function Panel({
+  title,
+  desc,
+  extra,
+  children,
+  className,
+  bodyClassName,
+}: {
   title: React.ReactNode;
   desc?: React.ReactNode;
   extra?: React.ReactNode;

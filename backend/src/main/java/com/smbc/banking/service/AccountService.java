@@ -3,6 +3,7 @@ package com.smbc.banking.service;
 import com.smbc.banking.dto.request.OpenAccountRequest;
 import com.smbc.banking.dto.response.AccountInquiryResponse;
 import com.smbc.banking.dto.response.AccountResponse;
+import com.smbc.banking.dto.response.CategorySpendResponse;
 import com.smbc.banking.dto.response.MonthlySummaryResponse;
 import com.smbc.banking.dto.response.SpendingPointResponse;
 import com.smbc.banking.dto.response.TransactionResponse;
@@ -14,8 +15,11 @@ import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountStatus;
 import com.smbc.banking.enums.AccountType;
 import com.smbc.banking.enums.NotificationCategory;
+import com.smbc.banking.enums.SpendingCategory;
+import com.smbc.banking.enums.TransactionStatus;
 import com.smbc.banking.enums.TransactionType;
 import com.smbc.banking.exception.BusinessException;
+import com.smbc.banking.exception.InsufficientBalanceException;
 import com.smbc.banking.exception.ResourceNotFoundException;
 import com.smbc.banking.repository.AccountRepository;
 import com.smbc.banking.repository.TransactionRepository;
@@ -35,6 +39,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +50,7 @@ public class AccountService {
     private final TransactionRepository transactionRepository;
     private final AccountNumberGenerator accountNumberGenerator;
     private final NotificationService notificationService;
+    private final CardLimitService cardLimitService;
 
     @Transactional
     public AccountResponse openAccount(String userEmail, OpenAccountRequest req) {
@@ -77,6 +83,7 @@ public class AccountService {
                 .currency(req.getCurrency() != null ? req.getCurrency() : "IDR")
                 .category(category)
                 .name(category == AccountCategory.POCKET ? name.trim() : null)
+                .targetAmount(category == AccountCategory.POCKET ? req.getTargetAmount() : null)
                 .build();
 
         Account saved = accountRepository.save(account);
@@ -237,6 +244,103 @@ public class AccountService {
         return MonthlySummaryResponse.builder()
                 .month(ym.toString()).totalIn(totalIn).totalOut(totalOut)
                 .build();
+    }
+
+    /** Top-up pocket: pindah dana dari Rekening Utama → pocket (atomik + ledger). */
+    @Transactional(rollbackFor = Exception.class)
+    public AccountResponse topUpPocket(String userEmail, String pocketNumber, BigDecimal amount) {
+        return movePocket(userEmail, pocketNumber, amount, true);
+    }
+
+    /** Tarik pocket: pindah dana dari pocket → Rekening Utama (atomik + ledger). */
+    @Transactional(rollbackFor = Exception.class)
+    public AccountResponse withdrawPocket(String userEmail, String pocketNumber, BigDecimal amount) {
+        return movePocket(userEmail, pocketNumber, amount, false);
+    }
+
+    /**
+     * Perpindahan dana internal MAIN↔pocket. Meniru pola double-entry + lock ordering
+     * {@code TransferService.execute}: kunci nomor rekening lebih kecil dulu (cegah deadlock),
+     * debit/credit dalam satu @Transactional, catat sepasang baris ledger (kategori SAVINGS).
+     */
+    private AccountResponse movePocket(String userEmail, String pocketNumber, BigDecimal amount, boolean topup) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("User tidak ditemukan"));
+        Account pocketRef = accountRepository.findByAccountNumber(pocketNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Pocket tidak ditemukan"));
+        if (pocketRef.getCategory() != AccountCategory.POCKET || !pocketRef.getUser().getId().equals(user.getId())) {
+            throw new BusinessException("Pocket tidak valid", HttpStatus.BAD_REQUEST);
+        }
+        Account mainRef = accountRepository.findFirstByUserIdAndCategory(user.getId(), AccountCategory.MAIN)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening utama tidak ditemukan"));
+
+        String mainNo = mainRef.getAccountNumber();
+        String firstNo = mainNo.compareTo(pocketNumber) < 0 ? mainNo : pocketNumber;
+        String secondNo = firstNo.equals(mainNo) ? pocketNumber : mainNo;
+        Account first = accountRepository.findByAccountNumberForUpdate(firstNo)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+        Account second = accountRepository.findByAccountNumberForUpdate(secondNo)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+        Account main = first.getAccountNumber().equals(mainNo) ? first : second;
+        Account pocket = main == first ? second : first;
+
+        Account source = topup ? main : pocket;
+        Account dest = topup ? pocket : main;
+        if (!source.canDebit(amount)) {
+            throw new InsufficientBalanceException(topup ? "Saldo utama tidak mencukupi" : "Saldo pocket tidak mencukupi");
+        }
+        // Limit harian kartu: kena saat top-up (sumber = rekening utama yg punya
+        // kartu). Withdraw bersumber dari pocket (tak punya kartu) → no-op.
+        cardLimitService.enforce(source, amount);
+        source.debit(amount);
+        dest.credit(amount);
+
+        String ref = UUID.randomUUID().toString();
+        Transaction out = Transaction.builder()
+                .referenceId(ref).account(source).type(TransactionType.TRANSFER_OUT)
+                .status(TransactionStatus.SUCCESS).amount(amount).balanceAfter(source.getBalance())
+                .counterpartyAccount(dest.getAccountNumber())
+                .description(topup ? "Top up pocket " + pocket.getName() : "Tarik pocket " + pocket.getName())
+                .category(SpendingCategory.SAVINGS).build();
+        Transaction in = Transaction.builder()
+                .referenceId(ref).account(dest).type(TransactionType.TRANSFER_IN)
+                .status(TransactionStatus.SUCCESS).amount(amount).balanceAfter(dest.getBalance())
+                .counterpartyAccount(source.getAccountNumber())
+                .description(topup ? "Top up dari Saldo Utama" : "Tarik dari pocket " + pocket.getName())
+                .build();
+        transactionRepository.saveAll(List.of(out, in));
+
+        return AccountResponse.from(pocket);
+    }
+
+    /**
+     * Breakdown pengeluaran (TRANSFER_OUT) per kategori untuk satu bulan. {@code month}
+     * format "YYYY-MM"; null/kosong = bulan berjalan. Diurut dari nominal terbesar.
+     */
+    @Transactional(readOnly = true)
+    public List<CategorySpendResponse> spendingByCategory(String accountNumber, String month) {
+        Account acc = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
+
+        YearMonth ym = (month == null || month.isBlank()) ? YearMonth.now(ZONE) : YearMonth.parse(month);
+        Instant start = ym.atDay(1).atStartOfDay(ZONE).toInstant();
+        Instant end = ym.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant();
+
+        List<Transaction> txns = transactionRepository
+                .findByAccountIdAndCreatedAtBetween(acc.getId(), start, end);
+
+        java.util.Map<SpendingCategory, BigDecimal> byCat = new java.util.EnumMap<>(SpendingCategory.class);
+        for (Transaction t : txns) {
+            if (t.getType() != TransactionType.TRANSFER_OUT) continue;
+            SpendingCategory c = t.getCategory() != null ? t.getCategory() : SpendingCategory.OTHERS;
+            byCat.merge(c, t.getAmount(), BigDecimal::add);
+        }
+        return byCat.entrySet().stream()
+                .map(e -> CategorySpendResponse.builder()
+                        .category(e.getKey().name()).label(e.getKey().getLabel()).total(e.getValue())
+                        .build())
+                .sorted((a, b) -> b.getTotal().compareTo(a.getTotal()))
+                .toList();
     }
 
     /** Terjemahkan filter FE ("IN"/"OUT"/"MASUK"/"KELUAR") ke TransactionType, atau null. */

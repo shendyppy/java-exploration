@@ -3,12 +3,22 @@
    presentational) → boleh dipakai di Server Component maupun Client. */
 
 /* ---------- Material Symbol icon ---------- */
-export function Icon({ name, size = 20, color, style, className }: {
+export function Icon({
+  name,
+  size = 20,
+  color,
+  style,
+  className,
+}: {
   name: string;
   size?: number;
   color?: string;
   style?: React.CSSProperties;
   className?: string;
 }) {
-  return <span className={`ms ${className ?? ""}`} style={{ fontSize: size, color, ...style }}>{name}</span>;
+  return (
+    <span className={`ms ${className ?? ""}`} style={{ fontSize: size, color, ...style }}>
+      {name}
+    </span>
+  );
 }

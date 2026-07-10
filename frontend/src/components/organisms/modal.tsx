@@ -16,7 +16,14 @@ import { Icon } from "@/components/atoms";
    - Body scroll dikunci selama open & dikembalikan saat tutup.
    - onMouseDown (bukan onClick) di overlay supaya drag-select di dalam kartu tidak
      keliru menutup modal saat pointer dilepas di luar. */
-export function Modal({ open, onClose, title, children, footer, width = 480 }: {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  width = 480,
+}: {
   open: boolean;
   onClose: () => void;
   title?: React.ReactNode;
@@ -26,7 +33,9 @@ export function Modal({ open, onClose, title, children, footer, width = 480 }: {
 }) {
   useEffect(() => {
     if (!open) return;
-    function onKey(e: KeyboardEvent) { if (e.key === "Escape") onClose(); }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
