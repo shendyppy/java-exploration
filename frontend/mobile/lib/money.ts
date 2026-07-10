@@ -49,6 +49,16 @@ function groupThousands(intDigits: string): string {
   return intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+/**
+ * Grouping ribuan untuk **input nominal live** (id-ID, separator `.`).
+ * Menerima digits mentah (mis. "5000000") → "5.000.000". Non-digit dibuang.
+ * Dipakai MoneyInput agar nominal tampil Rp 5.000.000, bukan 5000000 polos.
+ */
+export function groupIDR(digits: string): string {
+  const d = (digits ?? "").replace(/\D/g, "");
+  return d ? groupThousands(d) : "";
+}
+
 export function formatMinor(minor: bigint, fraction: number): string {
   const negative = minor < 0n;
   const digits = (negative ? -minor : minor).toString();

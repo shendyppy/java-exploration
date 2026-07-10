@@ -1,5 +1,7 @@
 // Bentuk data dari backend (selaras DTO response Spring). Dipakai lintas screen.
 
+export type AutoSaveRule = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
+
 export type Account = {
   id: number;
   accountNumber: string;
@@ -10,6 +12,10 @@ export type Account = {
   name?: string | null;
   category?: "MAIN" | "POCKET";
   targetAmount?: string | null;
+  iconKey?: string | null;            // ikon pocket pilihan user (null → derivasi dari nama)
+  autoSaveRule?: AutoSaveRule | null;
+  autoSaveRuleLabel?: string | null;  // "Auto-save mingguan Rp 500 rb" / "Tanpa auto-save"
+  autoSaveAmount?: string | null;
 };
 
 export type CardT = {
@@ -101,6 +107,6 @@ export type CardReveal = { number: string; cvv: string };
 
 export type TransferRecipient = {
   accountNumber: string;
-  name: string;
-  lastUsedAt?: string;
+  accountHolderName: string;
+  lastTransferAt?: string;
 };

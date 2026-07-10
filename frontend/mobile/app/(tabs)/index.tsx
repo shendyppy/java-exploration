@@ -1,57 +1,104 @@
-// Beranda / Dashboard. Ringkasan saldo total, aksi cepat, daftar rekening+pocket,
-// dan transaksi terbaru. Semua data live dari backend.
+// Beranda / Dashboard. Sapaan + saldo total (utama + pocket), aksi cepat,
+// pintasan Kartu & Insights, pocket (geser), dan transaksi terbaru.
+// Semua data live dari backend; tap transaksi → sheet detail.
 import { useCallback, useMemo, useState } from "react";
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+} from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { api } from "../../lib/api";
-import { Account, CardT, Txn, SpendPoint, Page } from "../../lib/types";
-import { accountLabel, accountKind, maskAccount } from "../../lib/account";
-import { pickPocketIcon } from "../../lib/pocket-icon";
-import { currencyMeta, formatMoneyMinor, toMinorUnits, formatMoney } from "../../lib/money";
-import { formatDateTime } from "../../lib/format";
-import { colors, spacing, radius } from "../../lib/theme";
+import { Account, Txn, Page, MonthlySummary } from "../../lib/types";
+import { accountLabel } from "../../lib/account";
+import { resolvePocketIcon } from "../../lib/pocket-icon";
+import {
+  currencyMeta,
+  formatMoneyMinor,
+  toMinorUnits,
+  formatMoney,
+  compactIDR,
+} from "../../lib/money";
+import { txnVisual, isCreditTxn } from "../../lib/txn";
+import { colors, spacing, radius, accents, AccentName } from "../../lib/theme";
 import { useSession } from "../../lib/session";
 import { useNotifications } from "../../lib/notifications";
-import { Screen, Card, SectionHeader, Row, EmptyState, ErrorBox, Icon, Pill, Divider } from "../../components/ui";
+import { initials } from "../../lib/format";
+import { Screen, ErrorBox, EmptyState } from "../../components/ui";
 import { Hero } from "../../components/brand";
+import { TxnSheet } from "../../components/txn-sheet";
+import { PressableScale, FillBar } from "../../components/anim";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
-type QuickAction = { label: string; icon: React.ComponentProps<typeof Ionicons>["name"]; route: string };
+type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
+type QuickAction = {
+  label: string;
+  icon: IoniconName;
+  accent: AccentName;
+  route: string;
+};
 const ACTIONS: QuickAction[] = [
-  { label: "Transfer", icon: "swap-horizontal", route: "/transfer" },
-  { label: "QRIS", icon: "qr-code", route: "/qris" },
-  { label: "Tagihan", icon: "receipt", route: "/tagihan" },
-  { label: "Deposito", icon: "trending-up", route: "/deposito" },
-  { label: "Split", icon: "people", route: "/split" },
-  { label: "Insights", icon: "pie-chart", route: "/insights" },
+  {
+    label: "Transfer",
+    icon: "swap-horizontal",
+    accent: "orange",
+    route: "/transfer",
+  },
+  { label: "Tagihan", icon: "receipt", accent: "amber", route: "/tagihan" },
+  { label: "Split Bill", icon: "people", accent: "blue", route: "/split" },
+  {
+    label: "Deposito",
+    icon: "trending-up",
+    accent: "green",
+    route: "/deposito",
+  },
 ];
+
+// Sapaan sesuai waktu lokal. Bucket dini hari (00:00–04:59) ikut "malam" supaya
+// lewat tengah malam tidak salah menyapa "pagi".
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return "Selamat pagi,";
+  if (h >= 11 && h < 15) return "Selamat siang,";
+  if (h >= 15 && h < 18) return "Selamat sore,";
+  return "Selamat malam,";
+}
 
 export default function DashboardScreen() {
   const router = useRouter();
   const { user } = useSession();
   const { unreadCount } = useNotifications();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [cards, setCards] = useState<CardT[] | null>(null);
   const [recent, setRecent] = useState<Txn[] | null>(null);
+  const [spendThisMonth, setSpendThisMonth] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [hide, setHide] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [selected, setSelected] = useState<Txn | null>(null);
+  const [activePocket, setActivePocket] = useState(0);
 
   const load = useCallback(async () => {
     setErr(null);
     try {
-      const [accs, cs] = await Promise.all([
-        api<Account[]>("GET", "/api/accounts/me"),
-        api<CardT[]>("GET", "/api/cards/me").catch(() => [] as CardT[]),
-      ]);
+      const accs = await api<Account[]>("GET", "/api/accounts/me");
       setAccounts(accs);
-      setCards(cs);
-      const primary = accs[0]?.accountNumber;
+      const primary = (
+        accs.find((a) => (a.category ?? "MAIN") === "MAIN") ?? accs[0]
+      )?.accountNumber;
       if (primary) {
-        const p = await api<Page<Txn>>("GET", `/api/accounts/${primary}/transactions?page=0&size=4`).catch(
-          () => ({ content: [] as Txn[] })
-        );
+        const p = await api<Page<Txn>>(
+          `GET`,
+          `/api/accounts/${primary}/transactions?page=0&size=5`,
+        ).catch(() => ({ content: [] as Txn[] }));
         setRecent(p.content);
+        api<MonthlySummary>("GET", `/api/accounts/${primary}/summary`)
+          .then((s) => setSpendThisMonth(s.totalOut))
+          .catch(() => setSpendThisMonth(null));
       } else {
         setRecent([]);
       }
@@ -63,7 +110,7 @@ export default function DashboardScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load]),
   );
 
   const onRefresh = useCallback(async () => {
@@ -72,37 +119,79 @@ export default function DashboardScreen() {
     setRefreshing(false);
   }, [load]);
 
-  // Total saldo per-currency (BigInt). Dashboard menampilkan currency utama.
-  const totals = useMemo(() => {
-    const map = new Map<string, bigint>();
-    (accounts ?? []).forEach((a) => {
-      const f = currencyMeta(a.currency).fraction;
-      map.set(a.currency, (map.get(a.currency) ?? 0n) + toMinorUnits(a.balance, f));
-    });
-    return map;
-  }, [accounts]);
-
-  const mainAccount = accounts?.find((a) => (a.category ?? "MAIN") === "MAIN") ?? accounts?.[0];
+  const mainAccount =
+    accounts?.find((a) => (a.category ?? "MAIN") === "MAIN") ?? accounts?.[0];
   const mainCurrency = mainAccount?.currency ?? "IDR";
-  const mainTotal = totals.get(mainCurrency) ?? 0n;
-  const pockets = (accounts ?? []).filter((a) => a.category === "POCKET");
+  const pockets = useMemo(
+    () => (accounts ?? []).filter((a) => a.category === "POCKET"),
+    [accounts],
+  );
+
+  // Sinkronisasi dot aktif dengan posisi scroll carousel pocket (issue #3).
+  // Dot aktif dihitung dari PROGRES scroll (0..1) terhadap offset maksimum, bukan
+  // dari x/stride. Ini penting: kartu terakhir muat sebagian di layar, jadi offset
+  // maksimum < (n-1)*stride — pakai x/stride bikin dot terakhir tak pernah aktif.
+  const onPocketScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+      const n = pockets.length;
+      if (n <= 1) return;
+      const maxOffset = contentSize.width - layoutMeasurement.width;
+      const progress = maxOffset > 0 ? contentOffset.x / maxOffset : 0;
+      const idx = Math.round(Math.max(0, Math.min(1, progress)) * (n - 1));
+      setActivePocket((cur) => (cur === idx ? cur : idx));
+    },
+    [pockets.length],
+  );
+
+  const { totalMinor, mainMinor, pocketMinor } = useMemo(() => {
+    const f = currencyMeta(mainCurrency).fraction;
+    const mainM = mainAccount ? toMinorUnits(mainAccount.balance, f) : 0n;
+    const pocketM = pockets.reduce<bigint>(
+      (acc, p) =>
+        acc + toMinorUnits(p.balance, currencyMeta(p.currency).fraction),
+      0n,
+    );
+    return {
+      totalMinor: mainM + pocketM,
+      mainMinor: mainM,
+      pocketMinor: pocketM,
+    };
+  }, [mainAccount, mainCurrency, pockets]);
+
   const firstName = user?.fullName?.split(/\s+/)[0] ?? "";
+  const money = (m: bigint) =>
+    hide ? "Rp ••••••" : formatMoneyMinor(m, mainCurrency);
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
       {/* Header */}
       <View style={styles.topBar}>
-        <View>
-          <Text style={styles.hello}>Halo,</Text>
-          <Text style={styles.name}>{firstName || "Nasabah"} 👋</Text>
+        <LinearGradient
+          colors={[colors.heroFrom, colors.primaryDark]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.avatar}
+        >
+          <Text style={styles.avatarText}>{initials(user?.fullName)}</Text>
+        </LinearGradient>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.hello}>{greeting()}</Text>
+          <Text style={styles.name} numberOfLines={1}>
+            {firstName || "Nasabah"}
+          </Text>
         </View>
-        <Pressable onPress={() => router.push("/notifications")} hitSlop={8} style={styles.bell}>
-          <Ionicons name="notifications-outline" size={22} color={colors.ink} />
-          {unreadCount > 0 ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
-            </View>
-          ) : null}
+        <Pressable
+          onPress={() => router.push("/notifications")}
+          hitSlop={8}
+          style={styles.bell}
+        >
+          <Ionicons
+            name="notifications-outline"
+            size={21}
+            color={colors.muted2}
+          />
+          {unreadCount > 0 ? <View style={styles.badge} /> : null}
         </Pressable>
       </View>
 
@@ -110,116 +199,214 @@ export default function DashboardScreen() {
 
       {/* Balance hero */}
       <Hero style={styles.balanceCard}>
+        <View style={styles.balanceGlow} />
         <View style={styles.balanceTop}>
-          <Text style={styles.balanceLabel}>Total saldo</Text>
-          <Pressable onPress={() => setHide((h) => !h)} hitSlop={8}>
-            <Ionicons name={hide ? "eye-off" : "eye"} size={20} color="rgba(255,255,255,0.9)" />
+          <Text style={styles.balanceLabel}>Total saldo kamu</Text>
+          <Pressable
+            onPress={() => setHide((h) => !h)}
+            hitSlop={8}
+            style={styles.eyeBtn}
+          >
+            <Ionicons
+              name={hide ? "eye-off" : "eye"}
+              size={18}
+              color={colors.white}
+            />
           </Pressable>
         </View>
         <Text style={styles.balanceValue}>
-          {hide ? "•••••••" : formatMoneyMinor(mainTotal, mainCurrency)}
+          {hide ? "Rp ••••••••" : formatMoneyMinor(totalMinor, mainCurrency)}
         </Text>
-        <View style={styles.balanceBottom}>
-          <View>
-            <Text style={styles.balanceAccLabel}>{accountLabel(mainAccount ?? {})}</Text>
-            <Text style={styles.balanceAccNo}>{maskAccount(mainAccount?.accountNumber ?? "")}</Text>
+        <View style={styles.balanceSubRow}>
+          <View style={styles.balanceSub}>
+            <Text style={styles.balanceSubLabel}>Saldo Utama</Text>
+            <Text style={styles.balanceSubValue} numberOfLines={1}>
+              {money(mainMinor)}
+            </Text>
           </View>
-          {cards && cards.length > 0 ? (
-            <View style={styles.cardChip}>
-              <Ionicons name="card" size={14} color={colors.white} />
-              <Text style={styles.cardChipText}>{cards.length} kartu</Text>
-            </View>
-          ) : null}
+          <Pressable
+            style={styles.balanceSub}
+            onPress={() => router.push("/pocket")}
+          >
+            <Text style={styles.balanceSubLabel}>
+              Di {pockets.length} Pocket
+            </Text>
+            <Text style={styles.balanceSubValue} numberOfLines={1}>
+              {money(pocketMinor)}
+            </Text>
+          </Pressable>
         </View>
       </Hero>
 
       {/* Quick actions */}
-      <View style={styles.actionsGrid}>
+      <View style={styles.actionsCard}>
         {ACTIONS.map((a) => (
-          <Pressable key={a.route} style={styles.action} onPress={() => router.push(a.route as any)}>
-            <View style={styles.actionIcon}>
-              <Ionicons name={a.icon} size={22} color={colors.primary} />
+          <PressableScale
+            key={a.route}
+            scaleTo={0.92}
+            style={styles.action}
+            onPress={() => router.push(a.route as any)}
+          >
+            <View
+              style={[
+                styles.actionIcon,
+                { backgroundColor: accents[a.accent].bg },
+              ]}
+            >
+              <Ionicons name={a.icon} size={22} color={accents[a.accent].fg} />
             </View>
             <Text style={styles.actionLabel}>{a.label}</Text>
-          </Pressable>
+          </PressableScale>
         ))}
       </View>
 
       {/* Pockets */}
-      <SectionHeader
-        title="Pocket tabungan"
-        actionLabel="Lihat semua"
-        onAction={() => router.push("/pocket")}
-      />
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle}>Pocket kamu</Text>
+        <Pressable onPress={() => router.push("/pocket")} hitSlop={8}>
+          <Text style={styles.sectionAction}>Lihat semua</Text>
+        </Pressable>
+      </View>
       {pockets.length === 0 ? (
-        <Card soft>
-          <EmptyState icon="wallet-outline" text="Belum ada pocket. Buat target tabungan pertamamu di tab Pocket." />
-        </Card>
+        <View style={styles.emptyCard}>
+          <EmptyState
+            icon="wallet-outline"
+            text="Belum ada pocket. Buat target tabungan pertamamu di tab Pocket."
+          />
+        </View>
       ) : (
-        <Card>
-          {pockets.slice(0, 3).map((p, i) => {
-            const f = currencyMeta(p.currency).fraction;
-            const bal = toMinorUnits(p.balance, f);
-            const target = p.targetAmount ? toMinorUnits(p.targetAmount, f) : 0n;
-            const pct = target > 0n ? Number((bal * 100n) / target) : 0;
-            return (
-              <View key={p.id}>
-                {i > 0 ? <Divider /> : null}
-                <Row
-                  icon={pickPocketIcon(p.name)}
-                  title={accountLabel(p)}
-                  subtitle={
-                    target > 0n
-                      ? `${formatMoneyMinor(bal, p.currency)} / ${formatMoneyMinor(target, p.currency)}`
-                      : formatMoneyMinor(bal, p.currency)
-                  }
-                  right={
-                    target > 0n ? (
-                      <Pill label={`${Math.min(pct, 100)}%`} tone={pct >= 100 ? "success" : "primary"} />
-                    ) : undefined
-                  }
+        <>
+          {pockets.length > 1 ? (
+            <View style={styles.swipeHint}>
+              <Ionicons name="swap-horizontal" size={13} color={colors.faint} />
+              <Text style={styles.swipeHintText}>
+                Geser untuk lihat pocket lainnya
+              </Text>
+            </View>
+          ) : null}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pocketScroll}
+            onScroll={onPocketScroll}
+            scrollEventThrottle={16}
+          >
+            {pockets.map((p) => {
+              const f = currencyMeta(p.currency).fraction;
+              const bal = toMinorUnits(p.balance, f);
+              const target = p.targetAmount
+                ? toMinorUnits(p.targetAmount, f)
+                : 0n;
+              const pct =
+                target > 0n ? Math.min(Number((bal * 100n) / target), 100) : 0;
+              return (
+                <PressableScale
+                  key={p.id}
+                  scaleTo={0.97}
+                  style={styles.pocketCard}
+                  onPress={() => router.push("/pocket")}
+                >
+                  <View style={styles.pocketCardTop}>
+                    <View
+                      style={[
+                        styles.pocketIcon,
+                        { backgroundColor: accents.orange.bg },
+                      ]}
+                    >
+                      <Ionicons
+                        name={resolvePocketIcon(p)}
+                        size={18}
+                        color={accents.orange.fg}
+                      />
+                    </View>
+                    <Text style={styles.pocketName} numberOfLines={1}>
+                      {accountLabel(p)}
+                    </Text>
+                  </View>
+                  <Text style={styles.pocketBal} numberOfLines={1}>
+                    {money(bal)}
+                  </Text>
+                  <FillBar
+                    pct={target > 0n ? pct : 100}
+                    height={6}
+                    style={{ marginTop: 8 }}
+                  />
+                  <Text style={styles.pocketMeta}>
+                    {target > 0n
+                      ? `${pct}% dari ${formatMoneyMinor(target, p.currency)}`
+                      : "Tanpa target"}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+          {pockets.length > 1 ? (
+            <View style={styles.dots}>
+              {pockets.map((p, i) => (
+                <View
+                  key={p.id}
+                  style={[styles.dot, i === activePocket && styles.dotActive]}
                 />
-              </View>
-            );
-          })}
-        </Card>
+              ))}
+            </View>
+          ) : null}
+        </>
       )}
 
       {/* Recent transactions */}
-      <SectionHeader
-        title="Transaksi terbaru"
-        actionLabel="Riwayat"
-        onAction={() => router.push("/transactions")}
-      />
-      <Card>
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle}>Transaksi terakhir</Text>
+        <Pressable onPress={() => router.push("/riwayat")} hitSlop={8}>
+          <Text style={styles.sectionAction}>Semua</Text>
+        </Pressable>
+      </View>
+      <View style={styles.card}>
         {recent === null ? (
           <EmptyState icon="time-outline" text="Memuat transaksi…" />
         ) : recent.length === 0 ? (
           <EmptyState icon="time-outline" text="Belum ada transaksi." />
         ) : (
           recent.map((t, i) => {
-            const isCredit = /TOPUP|DEPOSIT|CREDIT|IN|RECEIVE/i.test(t.type);
+            const v = txnVisual(t);
+            const credit = isCreditTxn(t);
             return (
-              <View key={t.id}>
-                {i > 0 ? <Divider /> : null}
-                <Row
-                  icon={isCredit ? "arrow-down" : "arrow-up"}
-                  iconBg={isCredit ? colors.successSoft : colors.primarySoft}
-                  iconColor={isCredit ? colors.success : colors.primary}
-                  title={t.description || t.type}
-                  subtitle={formatDateTime(t.createdAt)}
-                  right={
-                    <Text style={[styles.txnAmount, { color: isCredit ? colors.success : colors.ink }]}>
-                      {isCredit ? "+" : "-"}
-                      {formatMoney(t.amount, mainCurrency)}
-                    </Text>
-                  }
-                />
-              </View>
+              <PressableScale
+                key={t.id}
+                scaleTo={0.98}
+                onPress={() => setSelected(t)}
+                style={[styles.row, i > 0 && styles.rowBorder]}
+              >
+                <View style={[styles.rowIcon, { backgroundColor: v.bg }]}>
+                  <Ionicons name={v.icon} size={19} color={v.fg} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {t.description || t.type}
+                  </Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>
+                    {t.counterpartyAccount || t.categoryLabel || t.type}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.rowAmount,
+                    { color: credit ? colors.success : colors.ink },
+                  ]}
+                >
+                  {credit ? "+ " : "- "}
+                  {formatMoney(t.amount, mainCurrency)}
+                </Text>
+              </PressableScale>
             );
           })
         )}
-      </Card>
+      </View>
+
+      <TxnSheet
+        txn={selected}
+        currency={mainCurrency}
+        onClose={() => setSelected(null)}
+      />
     </Screen>
   );
 }
@@ -228,16 +415,29 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 11,
     marginTop: spacing.sm,
     marginBottom: spacing.lg,
   },
-  hello: { color: colors.muted, fontSize: 14 },
-  name: { color: colors.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
-  bell: {
+  avatar: {
     width: 42,
     height: 42,
-    borderRadius: 12,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { color: colors.white, fontSize: 15, fontWeight: "700" },
+  hello: { color: colors.muted, fontSize: 12 },
+  name: {
+    color: colors.ink,
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  bell: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -246,62 +446,246 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: "absolute",
-    top: 6,
-    right: 6,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.danger,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
+    top: 9,
+    right: 10,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.coral,
     borderWidth: 1.5,
     borderColor: colors.surface,
   },
-  badgeText: { color: colors.white, fontSize: 10, fontWeight: "800" },
 
-  balanceCard: { padding: spacing.xl, gap: 4 },
-  balanceTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  balanceLabel: { color: "rgba(255,255,255,0.9)", fontSize: 13.5, fontWeight: "600" },
-  balanceValue: { color: colors.white, fontSize: 32, fontWeight: "800", letterSpacing: -1, marginTop: 4 },
-  balanceBottom: {
+  balanceCard: { padding: spacing.xl, overflow: "hidden" },
+  balanceGlow: {
+    position: "absolute",
+    right: -50,
+    top: -50,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  balanceTop: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginTop: spacing.lg,
-  },
-  balanceAccLabel: { color: "rgba(255,255,255,0.85)", fontSize: 12.5 },
-  balanceAccNo: { color: colors.white, fontSize: 15, fontWeight: "700", marginTop: 2, letterSpacing: 1 },
-  cardChip: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+  },
+  balanceLabel: {
+    color: "rgba(255,255,255,0.88)",
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  eyeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
     backgroundColor: "rgba(255,255,255,0.2)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-  },
-  cardChipText: { color: colors.white, fontSize: 12, fontWeight: "600" },
-
-  actionsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    marginTop: spacing.xl,
-    rowGap: spacing.lg,
-  },
-  action: { width: "31%", alignItems: "center", gap: 6 },
-  actionIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  actionLabel: { fontSize: 12.5, color: colors.muted2, fontWeight: "600" },
+  balanceValue: {
+    color: colors.white,
+    fontSize: 30,
+    fontWeight: "800",
+    letterSpacing: -0.9,
+    marginTop: 6,
+    marginBottom: 14,
+  },
+  balanceSubRow: { flexDirection: "row", gap: 8 },
+  balanceSub: {
+    flex: 1,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  balanceSubLabel: { color: "rgba(255,255,255,0.82)", fontSize: 10.5 },
+  balanceSubValue: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: "700",
+    marginTop: 1,
+  },
 
-  txnAmount: { fontSize: 14.5, fontWeight: "700" },
+  actionsCard: {
+    flexDirection: "row",
+    marginTop: spacing.lg,
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 10,
+  },
+  action: {
+    flex: 1,
+    alignItems: "center",
+    gap: 9,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 14,
+  },
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionLabel: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.inkDeep,
+    textAlign: "center",
+  },
+
+  shortcutRow: { flexDirection: "row", gap: 10, marginTop: spacing.md },
+  shortcutTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cardShortcut: { borderRadius: 16, padding: 14, overflow: "hidden" },
+  cardShortcutGlow: {
+    position: "absolute",
+    right: -24,
+    top: -24,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(249,115,22,0.35)",
+  },
+  cardShortcutTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.white,
+    marginTop: 16,
+  },
+  cardShortcutSub: {
+    fontSize: 11,
+    color: "rgba(255,255,255,0.7)",
+    fontVariant: ["tabular-nums"],
+    marginTop: 1,
+  },
+  insightShortcut: {
+    borderRadius: 16,
+    padding: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  insightIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: accents.orange.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  insightTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.ink,
+    marginTop: 16,
+  },
+  insightSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
+
+  swipeHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 8,
+  },
+  swipeHintText: { fontSize: 10.5, color: colors.faint },
+
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: colors.ink,
+    letterSpacing: -0.3,
+  },
+  sectionAction: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: colors.primaryHover,
+  },
+
+  emptyCard: { backgroundColor: colors.surfaceSoft, borderRadius: radius.lg },
+
+  pocketScroll: { gap: 10, paddingRight: 4 },
+  pocketCard: {
+    width: 168,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: 14,
+  },
+  pocketCardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    marginBottom: 10,
+  },
+  pocketIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pocketName: { fontSize: 12.5, fontWeight: "700", color: colors.ink, flex: 1 },
+  pocketBal: { fontSize: 15, fontWeight: "800", color: colors.ink },
+  pocketMeta: { fontSize: 10.5, color: colors.muted, marginTop: 5 },
+
+  dots: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 4,
+    marginTop: 8,
+  },
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.borderInput,
+  },
+  dotActive: { backgroundColor: colors.primary, width: 14 },
+
+  card: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 11,
+  },
+  rowBorder: { borderTopWidth: 1, borderTopColor: colors.line },
+  rowIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowTitle: { fontSize: 13, fontWeight: "600", color: colors.ink },
+  rowSub: { fontSize: 11.5, color: colors.muted, marginTop: 2 },
+  rowAmount: { fontSize: 13, fontWeight: "700" },
 });

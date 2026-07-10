@@ -11,6 +11,7 @@ export const colors = {
   surfaceSofter: "#fbf8f3",
 
   ink: "#291d11",
+  inkDeep: "#3c2f1f",
   muted: "#a79880",
   muted2: "#5c4f3e",
   faint: "#b5a897",
@@ -28,18 +29,46 @@ export const colors = {
   dark: "#291d11",
   danger: "#c0392b",
   dangerSoft: "#fdecea",
+  dangerSoftBorder: "#f4c9c0",
+  dangerInk: "#b23b2e",
   amber: "#e8a33d",
   coral: "#de3b2b",
   success: "#16a34a",
   successSoft: "#e9f6ec",
+
+  // Teks sekunder lembut & track progress (dipakai luas di desain mobile).
+  sub: "#8c7e70",
+  track: "#f3eadc",
+  pressed: "#fdfaf5",
 
   // Gradien hero (dipakai manual via expo-linear-gradient / fallback flat).
   heroFrom: "#fb923c",
   heroMid: "#f97316",
   heroTo: "#c2410c",
 
+  // Kartu debit gelap (Home "Kartu Saya" & layar Kartu).
+  cardDarkFrom: "#2a1b10",
+  cardDarkTo: "#7c2d12",
+
   white: "#ffffff",
 } as const;
+
+/**
+ * Palet aksen kategori (fg + bg lembut) — dipakai untuk ikon aksi cepat,
+ * ikon transaksi, kategori insight, dsb. Selaras dengan prototype desain.
+ */
+export const accents = {
+  orange: { fg: "#ea580c", bg: "#fef0e3" },
+  amber: { fg: "#e8a33d", bg: "#fdf2e3" },
+  green: { fg: "#16a34a", bg: "#e9f6ec" },
+  blue: { fg: "#3b82f6", bg: "#eaf1fe" },
+  violet: { fg: "#7c5cf6", bg: "#f0edfc" },
+  teal: { fg: "#0fa8a0", bg: "#e6f5f3" },
+  coral: { fg: "#de3b2b", bg: "#fdecea" },
+  neutral: { fg: "#8c7e70", bg: "#f3eadc" },
+} as const;
+
+export type AccentName = keyof typeof accents;
 
 export const radius = {
   xl: 22,

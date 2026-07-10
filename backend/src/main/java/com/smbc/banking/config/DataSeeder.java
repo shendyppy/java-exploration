@@ -28,6 +28,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -84,14 +85,40 @@ public class DataSeeder implements CommandLineRunner {
                 .balance(new BigDecimal("1000000.0000")).currency("IDR")
                 .category(AccountCategory.MAIN).build());
 
-        // Demo pocket: sub-rekening tabungan tujuan ("Liburan") supaya fitur pocket
-        // terlihat saat pertama login. Pocket = Account dengan category POCKET.
-        accountRepository.save(Account.builder()
-                .accountNumber("8001119999999").user(alice)
-                .accountType(AccountType.SAVINGS).status(AccountStatus.ACTIVE)
-                .balance(new BigDecimal("750000.0000")).currency("IDR")
-                .category(AccountCategory.POCKET).name("Liburan")
-                .targetAmount(new BigDecimal("10000000.0000")).build());
+        // Demo pockets: sub-rekening tabungan tujuan supaya fitur pocket + scroll
+        // horizontal di Beranda langsung terlihat kaya. Pocket = Account category POCKET.
+        // (no, saldo, nama, target, ikon, aturan auto-save, nominal auto-save) —
+        // target/auto-save null = tanpa. "Liburan Bali" dijadwalkan LAMPAU agar
+        // scheduler auto-save langsung jalan pada siklus pertama (mudah diverifikasi).
+        record P(String no, String balance, String name, String target,
+                 String icon, AutoSaveRule rule, String autoAmt) {}
+        List<P> pockets = List.of(
+                new P("8001119999999", "9200000",  "Dana Darurat", "15000000", "shield-checkmark", AutoSaveRule.MONTHLY, "500000"),
+                new P("8001119999998", "3400000",  "Liburan Bali", "8000000",  "airplane",         AutoSaveRule.WEEKLY,  "150000"),
+                new P("8001119999997", "11800000", "Laptop Baru",  "22000000", "hardware-chip",    AutoSaveRule.NONE,    null),
+                new P("8001119999996", "1750000",  "Dana Nikah",   "50000000", "diamond",          AutoSaveRule.NONE,    null),
+                new P("8001119999995", "620000",   "Jajan",        null,       "restaurant",       AutoSaveRule.NONE,    null)
+        );
+        for (P p : pockets) {
+            boolean auto = p.rule() != AutoSaveRule.NONE;
+            // Pocket auto-save pertama ("Liburan Bali") dibuat jatuh tempo (kemarin);
+            // lainnya dijadwalkan ke interval berikutnya secara normal.
+            Instant nextRun = !auto ? null
+                    : (p.no().equals("8001119999998")
+                        ? Instant.now().minus(1, ChronoUnit.HOURS)
+                        : p.rule().nextRunFrom(Instant.now(), ZoneId.of("Asia/Jakarta")));
+            accountRepository.save(Account.builder()
+                    .accountNumber(p.no()).user(alice)
+                    .accountType(AccountType.SAVINGS).status(AccountStatus.ACTIVE)
+                    .balance(new BigDecimal(p.balance() + ".0000")).currency("IDR")
+                    .category(AccountCategory.POCKET).name(p.name())
+                    .targetAmount(p.target() == null ? null : new BigDecimal(p.target() + ".0000"))
+                    .iconKey(p.icon())
+                    .autoSaveRule(p.rule())
+                    .autoSaveAmount(auto ? new BigDecimal(p.autoAmt() + ".0000") : null)
+                    .autoSaveNextRunAt(nextRun)
+                    .build());
+        }
 
         seedMerchants();
         seedCards(aliceAcc, bobAcc);
@@ -236,13 +263,34 @@ public class DataSeeder implements CommandLineRunner {
                 .startAt(start).maturityAt(maturity).status(DepositStatus.ACTIVE).build());
     }
 
-    /** Notifikasi sambutan agar panel bel tidak kosong saat demo. */
+    /**
+     * Notifikasi demo beragam jenis + backdate supaya layar Notifikasi terlihat
+     * kaya & terkelompok per hari (Hari Ini / Kemarin), seperti prototype.
+     * (jam lalu, kategori, judul, isi, sudah dibaca?)
+     */
     private void seedNotifications(User alice) {
-        notificationRepository.save(Notification.builder()
-                .user(alice)
-                .category(NotificationCategory.WELCOME)
-                .title("Selamat datang di Nabunk")
-                .body("Akun Anda siap digunakan. Coba transfer pertama Anda!")
-                .build());
+        record N(int hoursAgo, NotificationCategory cat, String title, String body, boolean read) {}
+        List<N> notifs = List.of(
+                new N(2,  NotificationCategory.TRANSFER_OUT, "Pembayaran QRIS berhasil",
+                        "Rp 38.000 di Kopi Kina Senopati, cashback Rp 9.500 masuk saldo.", false),
+                new N(4,  NotificationCategory.ACCOUNT, "Auto-save Liburan Bali",
+                        "Rp 150.000 otomatis dipindahkan ke pocket Liburan Bali.", false),
+                new N(6,  NotificationCategory.TRANSFER_IN, "Gaji bulanan masuk",
+                        "Rp 6.800.000 dari PT Nusantara Digital.", true),
+                new N(26, NotificationCategory.TRANSFER_IN, "Patungan diterima",
+                        "Budi Santoso membayar Rp 60.000 untuk \"Nobar final futsal\".", true),
+                new N(30, NotificationCategory.ACCOUNT, "Tagihan listrik jatuh tempo",
+                        "Tagihan PLN jatuh tempo 3 hari lagi. Bayar biar nggak kena denda.", true),
+                new N(72, NotificationCategory.WELCOME, "Selamat datang di Nabunk",
+                        "Akun Anda siap digunakan. Coba transfer pertama Anda!", true)
+        );
+        for (N n : notifs) {
+            Notification saved = notificationRepository.save(Notification.builder()
+                    .user(alice).category(n.cat()).title(n.title()).body(n.body())
+                    .readAt(n.read() ? Instant.now() : null)
+                    .build());
+            Instant when = Instant.now().minus(n.hoursAgo(), ChronoUnit.HOURS);
+            jdbc.update("UPDATE notifications SET created_at = ? WHERE id = ?", Timestamp.from(when), saved.getId());
+        }
     }
 }

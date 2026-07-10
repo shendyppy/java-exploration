@@ -14,6 +14,7 @@ import com.smbc.banking.entity.User;
 import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountStatus;
 import com.smbc.banking.enums.AccountType;
+import com.smbc.banking.enums.AutoSaveRule;
 import com.smbc.banking.enums.NotificationCategory;
 import com.smbc.banking.enums.SpendingCategory;
 import com.smbc.banking.enums.TransactionStatus;
@@ -30,6 +31,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -72,6 +74,20 @@ public class AccountService {
             throw new BusinessException("Nama pocket wajib diisi", HttpStatus.BAD_REQUEST);
         }
 
+        // Auto-save hanya berlaku utk pocket. Bila aktif, nominal wajib > 0 dan
+        // jadwal eksekusi pertama di-set ke interval berikutnya.
+        AutoSaveRule rule = (category == AccountCategory.POCKET && req.getAutoSaveRule() != null)
+                ? req.getAutoSaveRule() : AutoSaveRule.NONE;
+        BigDecimal autoSaveAmount = null;
+        Instant autoSaveNextRun = null;
+        if (rule.isActive()) {
+            if (req.getAutoSaveAmount() == null || req.getAutoSaveAmount().signum() <= 0) {
+                throw new BusinessException("Nominal auto-save wajib diisi", HttpStatus.BAD_REQUEST);
+            }
+            autoSaveAmount = req.getAutoSaveAmount();
+            autoSaveNextRun = rule.nextRunFrom(Instant.now(), ZONE);
+        }
+
         Account account = Account.builder()
                 .accountNumber(accountNumberGenerator.generate())
                 .user(user)
@@ -84,6 +100,10 @@ public class AccountService {
                 .category(category)
                 .name(category == AccountCategory.POCKET ? name.trim() : null)
                 .targetAmount(category == AccountCategory.POCKET ? req.getTargetAmount() : null)
+                .iconKey(category == AccountCategory.POCKET ? blankToNull(req.getIconKey()) : null)
+                .autoSaveRule(rule)
+                .autoSaveAmount(autoSaveAmount)
+                .autoSaveNextRunAt(autoSaveNextRun)
                 .build();
 
         Account saved = accountRepository.save(account);
@@ -99,6 +119,10 @@ public class AccountService {
                     saved.getAccountNumber());
         }
         return AccountResponse.from(saved);
+    }
+
+    private static String blankToNull(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
     }
 
     private static String typeLabel(AccountType t) {
@@ -146,7 +170,7 @@ public class AccountService {
      */
     @Transactional(readOnly = true)
     public Page<TransactionResponse> listTransactions(String accountNumber, int page, int size, String type,
-                                                      LocalDate from, LocalDate to) {
+                                                      SpendingCategory category, LocalDate from, LocalDate to) {
         Account acc = accountRepository.findByAccountNumber(accountNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Rekening tidak ditemukan"));
         PageRequest pageable = PageRequest.of(page, size);
@@ -155,7 +179,7 @@ public class AccountService {
         Instant fromInstant = (from != null) ? from.atStartOfDay(ZONE).toInstant() : null;
         Instant toExclusive = (to != null) ? to.plusDays(1).atStartOfDay(ZONE).toInstant() : null;
 
-        Page<Transaction> result = transactionRepository.findFiltered(acc.getId(), filter, fromInstant, toExclusive, pageable);
+        Page<Transaction> result = transactionRepository.findFiltered(acc.getId(), filter, category, fromInstant, toExclusive, pageable);
         return result.map(TransactionResponse::from);
     }
 
@@ -271,6 +295,16 @@ public class AccountService {
         if (pocketRef.getCategory() != AccountCategory.POCKET || !pocketRef.getUser().getId().equals(user.getId())) {
             throw new BusinessException("Pocket tidak valid", HttpStatus.BAD_REQUEST);
         }
+        return doMove(user, pocketRef, amount, topup);
+    }
+
+    /**
+     * Inti perpindahan dana MAIN↔pocket (lock-ordering + double-entry ledger + limit
+     * kartu). Dipakai jalur manual ({@link #movePocket}) maupun auto-save terjadwal
+     * ({@link #runAutoSave}). Pemanggil bertanggung jawab memvalidasi kepemilikan pocket.
+     */
+    private AccountResponse doMove(User user, Account pocketRef, BigDecimal amount, boolean topup) {
+        String pocketNumber = pocketRef.getAccountNumber();
         Account mainRef = accountRepository.findFirstByUserIdAndCategory(user.getId(), AccountCategory.MAIN)
                 .orElseThrow(() -> new ResourceNotFoundException("Rekening utama tidak ditemukan"));
 
@@ -311,6 +345,67 @@ public class AccountService {
         transactionRepository.saveAll(List.of(out, in));
 
         return AccountResponse.from(pocket);
+    }
+
+    /**
+     * Eksekusi satu siklus auto-save untuk sebuah pocket. Dijalankan oleh
+     * {@code AutoSaveService} dalam transaksi TERPISAH ({@code REQUIRES_NEW}) supaya
+     * kegagalan satu pocket tidak membatalkan pocket lain dalam siklus yang sama.
+     *
+     * Idempotent per interval: {@code autoSaveNextRunAt} selalu dimajukan setelah
+     * diproses, jadi pocket tak akan diproses dua kali dalam satu periode meski
+     * scheduler berjalan lebih sering.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void runAutoSave(Long pocketId) {
+        Account pocket = accountRepository.findById(pocketId).orElse(null);
+        if (pocket == null || pocket.getCategory() != AccountCategory.POCKET) return;
+        AutoSaveRule rule = pocket.getAutoSaveRule();
+        if (rule == null || !rule.isActive() || pocket.getAutoSaveAmount() == null) return;
+
+        Instant now = Instant.now();
+        // Guard re-entrancy: hanya proses bila memang sudah jatuh tempo.
+        if (pocket.getAutoSaveNextRunAt() != null && pocket.getAutoSaveNextRunAt().isAfter(now)) return;
+
+        User user = pocket.getUser();
+        boolean targetReached = pocket.getTargetAmount() != null
+                && pocket.getBalance().compareTo(pocket.getTargetAmount()) >= 0;
+
+        if (targetReached) {
+            // Target sudah tercapai → lewati pemindahan, tetap majukan jadwal.
+            pocket.setAutoSaveNextRunAt(rule.nextRunFrom(now, ZONE));
+            accountRepository.save(pocket);
+            return;
+        }
+
+        // Jangan melebihi target: potong nominal pada siklus terakhir.
+        BigDecimal amount = pocket.getAutoSaveAmount();
+        if (pocket.getTargetAmount() != null) {
+            BigDecimal remaining = pocket.getTargetAmount().subtract(pocket.getBalance());
+            if (remaining.compareTo(amount) < 0) amount = remaining;
+        }
+
+        try {
+            doMove(user, pocket, amount, true);
+            notificationService.notify(user.getId(), NotificationCategory.ACCOUNT,
+                    "Auto-save " + pocket.getName(),
+                    formatIdr(amount) + " otomatis dipindahkan ke pocket " + pocket.getName() + ".",
+                    pocket.getAccountNumber());
+        } catch (InsufficientBalanceException e) {
+            notificationService.notify(user.getId(), NotificationCategory.ACCOUNT,
+                    "Auto-save tertunda",
+                    "Saldo utama belum cukup untuk auto-save " + pocket.getName()
+                            + " " + formatIdr(amount) + ". Dicoba lagi periode berikutnya.",
+                    pocket.getAccountNumber());
+        }
+
+        pocket.setAutoSaveNextRunAt(rule.nextRunFrom(now, ZONE));
+        accountRepository.save(pocket);
+    }
+
+    /** Format rupiah untuk teks notifikasi ("Rp 150.000"). */
+    private static String formatIdr(BigDecimal amount) {
+        return "Rp " + String.format(java.util.Locale.forLanguageTag("id-ID"), "%,d", amount.longValue());
     }
 
     /**

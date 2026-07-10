@@ -2,7 +2,7 @@
  * Komponen UI Nabunk (mobile). Set primitif kecil yang dipakai di semua screen —
  * setara "atoms/molecules" di web, tapi disesuaikan React Native.
  */
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -20,6 +20,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radius, spacing, cardShadow, buttonShadow } from "../lib/theme";
+import { groupIDR } from "../lib/money";
+import { FadeSlideIn } from "./anim";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -61,6 +63,7 @@ export function Screen({
   onRefresh,
   edges = ["top"],
   style,
+  animated = true,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
@@ -69,10 +72,10 @@ export function Screen({
   onRefresh?: () => void;
   edges?: ("top" | "bottom" | "left" | "right")[];
   style?: StyleProp<ViewStyle>;
+  animated?: boolean;
 }) {
-  const inner = (
-    <View style={[padded && styles.screenPad, style]}>{children}</View>
-  );
+  const body = <View style={[padded && styles.screenPad, style]}>{children}</View>;
+  const inner = animated ? <FadeSlideIn>{body}</FadeSlideIn> : body;
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
       {scroll ? (
@@ -111,7 +114,7 @@ export function Card({
 }
 
 /* ---------------- Button ---------------- */
-type ButtonVariant = "primary" | "outline" | "ghost" | "danger";
+type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "dangerOutline";
 export function Button({
   title,
   onPress,
@@ -132,10 +135,22 @@ export function Button({
   const isPrimary = variant === "primary";
   const isDanger = variant === "danger";
   const isOutline = variant === "outline";
-  const bg =
-    isPrimary ? colors.primary : isDanger ? colors.danger : isOutline ? colors.surface : "transparent";
+  const isDangerOutline = variant === "dangerOutline";
+  const bg = isPrimary
+    ? colors.primary
+    : isDanger
+      ? colors.danger
+      : isOutline || isDangerOutline
+        ? colors.surface
+        : "transparent";
   const fg =
-    isPrimary || isDanger ? colors.white : isOutline ? colors.ink : colors.primary;
+    isPrimary || isDanger
+      ? colors.white
+      : isOutline
+        ? colors.ink
+        : isDangerOutline
+          ? colors.dangerInk
+          : colors.primary;
   const blocked = disabled || loading;
   return (
     <Pressable
@@ -143,7 +158,8 @@ export function Button({
       style={({ pressed }) => [
         styles.btn,
         { backgroundColor: bg },
-        isOutline && styles.btnOutline,
+        (isOutline || isDangerOutline) && styles.btnOutline,
+        isDangerOutline && { borderColor: colors.dangerSoftBorder },
         isPrimary && !blocked && buttonShadow,
         blocked && styles.btnDisabled,
         pressed && !blocked && styles.btnPressed,
@@ -188,6 +204,71 @@ export function Field({
         />
         {right}
       </View>
+      {error ? <Text style={styles.errorText}>{error}</Text> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/* ---------------- MoneyInput (nominal Rp + separator + preset) ---------------- */
+export function MoneyInput({
+  value,
+  onChangeText,
+  placeholder = "0",
+  label,
+  error,
+  hint,
+  presets,
+  onPreset,
+  fontSize = 24,
+  height = 56,
+  prefixSize = 16,
+  containerStyle,
+  ...rest
+}: {
+  value: string;
+  onChangeText: (raw: string) => void;
+  placeholder?: string;
+  label?: string;
+  error?: string | null;
+  hint?: string;
+  presets?: { label: string; value: string }[];
+  onPreset?: (value: string) => void;
+  fontSize?: number;
+  height?: number;
+  prefixSize?: number;
+  containerStyle?: StyleProp<ViewStyle>;
+} & Omit<TextInputProps, "value" | "onChangeText">) {
+  const [focused, setFocused] = useState(false);
+  const display = groupIDR(value);
+  const borderColor = error ? colors.danger : focused ? colors.primary : colors.borderInput;
+  return (
+    <View style={containerStyle}>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      <View style={[styles.moneyRing, focused && styles.moneyRingOn]}>
+        <View style={[styles.moneyWrap, { height, borderColor }]}>
+          <Text style={[styles.moneyPrefix, { fontSize: prefixSize }]}>Rp</Text>
+          <TextInput
+            value={display}
+            onChangeText={(t) => onChangeText(t.replace(/\D/g, ""))}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder={placeholder}
+            placeholderTextColor={colors.faint}
+            keyboardType="number-pad"
+            style={[styles.moneyInput, { fontSize, height }]}
+            {...rest}
+          />
+        </View>
+      </View>
+      {presets && presets.length ? (
+        <View style={styles.presetRow}>
+          {presets.map((p) => (
+            <Pressable key={p.label} onPress={() => onPreset?.(p.value)} style={styles.preset}>
+              <Text style={styles.presetText}>{p.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {error ? <Text style={styles.errorText}>{error}</Text> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
@@ -364,6 +445,38 @@ const styles = StyleSheet.create({
   input: { flex: 1, height: 50, fontSize: 16, color: colors.ink },
   errorText: { color: colors.danger, fontSize: 12, marginTop: 5 },
   hint: { color: colors.muted, fontSize: 12, marginTop: 5 },
+
+  moneyRing: { padding: 4, borderRadius: radius.md + 4, backgroundColor: "transparent" },
+  moneyRingOn: { backgroundColor: "rgba(249,115,22,0.13)" },
+  moneyWrap: {
+    borderWidth: 1.5,
+    borderColor: colors.borderInput,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+  },
+  moneyPrefix: { fontWeight: "700", color: colors.faint, marginRight: 8 },
+  moneyInput: {
+    flex: 1,
+    fontWeight: "800",
+    color: colors.ink,
+    fontVariant: ["tabular-nums"],
+    paddingVertical: 0,
+  },
+  presetRow: { flexDirection: "row", gap: 7, marginTop: 12 },
+  preset: {
+    flex: 1,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: colors.borderInput,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  presetText: { fontSize: 11.5, fontWeight: "600", color: colors.muted2 },
 
   pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, alignSelf: "flex-start" },
   pillText: { fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.3 },

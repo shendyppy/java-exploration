@@ -42,3 +42,29 @@ export function pickPocketIcon(name?: string | null): IoniconName {
   for (const r of RULES) if (r.kw.some((k) => s.includes(k))) return r.icon;
   return "wallet";
 }
+
+/**
+ * Pilihan ikon untuk picker "Buat Pocket" — kurasi ikon populer yang mencakup
+ * tujuan tabungan umum. Nilai disimpan sebagai `iconKey` di backend.
+ */
+export const POCKET_ICON_CHOICES: IoniconName[] = [
+  "wallet",
+  "airplane",
+  "hardware-chip",
+  "home",
+  "heart",
+  "car-sport",
+  "school",
+  "restaurant",
+  "diamond",
+  "shield-checkmark",
+  "gift",
+  "barbell",
+];
+
+/** Ikon efektif pocket: pakai pilihan user (`iconKey`) bila valid, else derivasi dari nama. */
+export function resolvePocketIcon(account: { iconKey?: string | null; name?: string | null }): IoniconName {
+  const key = account.iconKey?.trim();
+  if (key) return key as IoniconName;
+  return pickPocketIcon(account.name);
+}

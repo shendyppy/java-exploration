@@ -43,6 +43,12 @@
         {
           "cameraPermission": "Nabunk butuh akses kamera untuk memindai kode QRIS."
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Nabunk memakai Face ID untuk masuk dengan cepat & aman."
+        }
       ]
     ],
     "extra": {

@@ -49,12 +49,12 @@ function RootNavigator() {
       <Stack.Screen name="login" />
       <Stack.Screen name="register" />
       <Stack.Screen name="transfer" options={{ presentation: "card" }} />
+      <Stack.Screen name="kartu" />
       <Stack.Screen name="transactions" />
       <Stack.Screen name="deposito" />
       <Stack.Screen name="qris" />
       <Stack.Screen name="tagihan" />
       <Stack.Screen name="split" />
-      <Stack.Screen name="insights" />
       <Stack.Screen name="notifications" />
     </Stack>
   );

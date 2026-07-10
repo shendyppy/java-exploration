@@ -9,6 +9,7 @@ import com.smbc.banking.dto.response.MonthlySummaryResponse;
 import com.smbc.banking.dto.response.SpendingPointResponse;
 import com.smbc.banking.dto.response.TransactionResponse;
 import com.smbc.banking.dto.response.TransferRecipientResponse;
+import com.smbc.banking.enums.SpendingCategory;
 import com.smbc.banking.service.AccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -66,8 +67,9 @@ public class AccountController {
      * FE menambah data via tombol "Muat lebih banyak" (menaikkan page).
      */
     /**
-     * Mutasi rekening. Opsional filter {@code type} = ALL | IN | OUT dan rentang tanggal
-     * {@code from}/{@code to} = YYYY-MM-DD (inklusif). FE menambah data via "Muat lebih banyak".
+     * Mutasi rekening. Opsional filter {@code type} = ALL | IN | OUT, {@code category}
+     * (mis. FOOD — dipakai drill-down Insights), dan rentang tanggal {@code from}/{@code to}
+     * = YYYY-MM-DD (inklusif). FE menambah data via "Muat lebih banyak".
      */
     @GetMapping("/{accountNumber}/transactions")
     public ResponseEntity<ApiResponse<Page<TransactionResponse>>> transactions(
@@ -75,9 +77,21 @@ public class AccountController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
-        return ResponseEntity.ok(ApiResponse.ok(accountService.listTransactions(accountNumber, page, size, type, from, to)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                accountService.listTransactions(accountNumber, page, size, type, parseCategory(category), from, to)));
+    }
+
+    /** Parse nama kategori ke enum; tak dikenal/kosong → null (tanpa filter). */
+    private static SpendingCategory parseCategory(String category) {
+        if (category == null || category.isBlank()) return null;
+        try {
+            return SpendingCategory.valueOf(category.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

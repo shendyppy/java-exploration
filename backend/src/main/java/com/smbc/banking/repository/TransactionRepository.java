@@ -2,6 +2,7 @@ package com.smbc.banking.repository;
 
 import com.smbc.banking.dto.response.TransferRecipientResponse;
 import com.smbc.banking.entity.Transaction;
+import com.smbc.banking.enums.SpendingCategory;
 import com.smbc.banking.enums.TransactionType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,15 +34,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
      *
      * Batas atas {@code to} EKSKLUSIF (awal hari berikutnya) → transaksi tepat tengah
      * malam tidak terjebak di dua bulan sekaligus. Konsisten dgn monthlySummary.
+     *
+     * {@code category} opsional → dipakai drill-down Insights ("uang keluar ke mana"),
+     * memakai pola no-op yang sama dengan filter lain.
      */
     @Query("select t from Transaction t " +
             "where t.account.id = :accountId " +
             "and (:type is null or t.type = :type) " +
+            "and (:category is null or t.category = :category) " +
             "and (:from is null or t.createdAt >= :from) " +
             "and (:to is null or t.createdAt < :to) " +
             "order by t.createdAt desc")
     Page<Transaction> findFiltered(@Param("accountId") Long accountId,
                                    @Param("type") TransactionType type,
+                                   @Param("category") SpendingCategory category,
                                    @Param("from") Instant from,
                                    @Param("to") Instant to,
                                    Pageable pageable);

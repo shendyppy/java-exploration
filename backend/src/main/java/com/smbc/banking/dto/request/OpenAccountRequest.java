@@ -2,6 +2,7 @@ package com.smbc.banking.dto.request;
 
 import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountType;
+import com.smbc.banking.enums.AutoSaveRule;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -26,4 +27,13 @@ public class OpenAccountRequest {
 
     /** Target nabung pocket (opsional). */
     private BigDecimal targetAmount;
+
+    /** Kunci ikon pocket pilihan user (mis. "airplane"). Opsional. */
+    private String iconKey;
+
+    /** Aturan auto-save pocket. Null → NONE (tanpa auto-save). */
+    private AutoSaveRule autoSaveRule;
+
+    /** Nominal auto-save per eksekusi. Wajib bila {@link #autoSaveRule} aktif. */
+    private BigDecimal autoSaveAmount;
 }

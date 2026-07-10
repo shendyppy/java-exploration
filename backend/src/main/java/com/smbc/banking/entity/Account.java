@@ -3,10 +3,12 @@ package com.smbc.banking.entity;
 import com.smbc.banking.enums.AccountCategory;
 import com.smbc.banking.enums.AccountStatus;
 import com.smbc.banking.enums.AccountType;
+import com.smbc.banking.enums.AutoSaveRule;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 /**
  * Rekening bank.
@@ -77,6 +79,31 @@ public class Account extends BaseEntity {
     /** Target nabung pocket (opsional) — untuk progress bar. Null untuk rekening utama. */
     @Column(name = "target_amount", precision = 19, scale = 4)
     private BigDecimal targetAmount;
+
+    /**
+     * Ikon pocket pilihan user (kunci ikon Ionicons, mis. "airplane"). Null → FE
+     * menurunkan ikon dari nama pocket. Null untuk rekening utama.
+     */
+    @Column(name = "icon_key", length = 40)
+    private String iconKey;
+
+    /**
+     * Aturan auto-save pocket. NONE (default) = tanpa penjadwalan. Bila aktif,
+     * {@code AutoSaveService} memindah {@link #autoSaveAmount} dari MAIN → pocket
+     * setiap interval, dijadwalkan lewat {@link #autoSaveNextRunAt}.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auto_save_rule", nullable = false, length = 20)
+    @Builder.Default
+    private AutoSaveRule autoSaveRule = AutoSaveRule.NONE;
+
+    /** Nominal auto-save per eksekusi. Null bila {@link #autoSaveRule} = NONE. */
+    @Column(name = "auto_save_amount", precision = 19, scale = 4)
+    private BigDecimal autoSaveAmount;
+
+    /** Waktu eksekusi auto-save berikutnya. Null bila tak terjadwal. */
+    @Column(name = "auto_save_next_run_at")
+    private Instant autoSaveNextRunAt;
 
     public void credit(BigDecimal amount) {
         this.balance = this.balance.add(amount);

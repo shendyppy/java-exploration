@@ -2,6 +2,7 @@ package com.smbc.banking.repository;
 
 import com.smbc.banking.entity.Account;
 import com.smbc.banking.enums.AccountCategory;
+import com.smbc.banking.enums.AutoSaveRule;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +26,13 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     /** Rekening utama (MAIN) milik user — sumber/tujuan top-up & tarik pocket, buka deposito, bayar tagihan. */
     Optional<Account> findFirstByUserIdAndCategory(Long userId, AccountCategory category);
+
+    /**
+     * Pocket yang jatuh tempo auto-save: kategori POCKET, aturan aktif (≠ NONE),
+     * dan jadwal berikutnya sudah lewat. Dipakai {@code AutoSaveService}.
+     */
+    List<Account> findByCategoryAndAutoSaveRuleNotAndAutoSaveNextRunAtLessThanEqual(
+            AccountCategory category, AutoSaveRule excluded, Instant cutoff);
 
     /**
      * PESSIMISTIC_WRITE lock (SELECT ... FOR UPDATE) untuk mencegah dua transfer

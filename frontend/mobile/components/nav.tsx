@@ -10,27 +10,29 @@ export function AppHeader({
   title,
   subtitle,
   right,
+  onBack,
 }: {
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
+  onBack?: () => void;
 }) {
   const router = useRouter();
   return (
     <SafeAreaView edges={["top"]} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/")))}
           hitSlop={10}
           style={styles.back}
         >
           <Ionicons name="chevron-back" size={24} color={colors.ink} />
         </Pressable>
-        <View style={{ flex: 1 }}>
+        <View style={styles.titleWrap}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
-        {right ? <View>{right}</View> : <View style={styles.back} />}
+        {right ? <View style={styles.back}>{right}</View> : <View style={styles.back} />}
       </View>
     </SafeAreaView>
   );
@@ -43,9 +45,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    gap: 6,
   },
   back: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 18, fontWeight: "800", color: colors.ink, letterSpacing: -0.3 },
-  subtitle: { fontSize: 12.5, color: colors.muted, marginTop: 1 },
+  titleWrap: {
+    position: "absolute",
+    left: 56,
+    right: 56,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: { fontSize: 16, fontWeight: "800", color: colors.ink, letterSpacing: -0.3, textAlign: "center" },
+  subtitle: { fontSize: 12.5, color: colors.muted, marginTop: 1, textAlign: "center" },
 });

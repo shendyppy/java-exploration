@@ -64,6 +64,13 @@ app:
   otp:
     expose-in-response: true       # local: OTP muncul di response biar gampang demo (tanpa Twilio)
 
+# Auto-save pocket: local dipercepat (cek tiap 60 dtk) supaya efek scheduler mudah
+# diamati saat demo. Production pakai default 1 jam (lihat AutoSaveService).
+nabunk:
+  autosave:
+    interval-ms: 60000
+    initial-delay-ms: 15000
+
 spring:
   config:
     activate:
