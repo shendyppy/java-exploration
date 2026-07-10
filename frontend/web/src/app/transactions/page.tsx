@@ -6,7 +6,7 @@ import { currencyMeta, formatMoneyMinor, toMinorUnits } from "@/lib/money";
 import { accountLabel } from "@/lib/account";
 import AppShell from "@/components/templates/app-shell";
 import { Icon, Skeleton, Spinner } from "@/components/atoms";
-import { Alert, EmptyState, Field, LabeledSelect } from "@/components/molecules";
+import { Alert, EmptyState, Field, LabeledSelect, Loader } from "@/components/molecules";
 import { Modal } from "@/components/organisms";
 
 type Account = {
@@ -404,9 +404,7 @@ function TransactionsInner() {
                 {hasMore ? (
                   <button className="btn btn-ghost btn-sm" onClick={loadMore} disabled={loading}>
                     {loading ? (
-                      <>
-                        <Spinner /> Memuat…
-                      </>
+                      <Loader spinner />
                     ) : (
                       "Muat lebih banyak"
                     )}
@@ -530,11 +528,7 @@ function TransactionsInner() {
 export default function TransactionsPage() {
   return (
     <Suspense
-      fallback={
-        <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
-          <span className="muted">Memuat…</span>
-        </div>
-      }
+      fallback={<Loader fullScreen />}
     >
       <TransactionsInner />
     </Suspense>

@@ -13,6 +13,7 @@ import { initials } from "@/lib/auth";
 import { accountLabel } from "@/lib/account";
 import { brand } from "@/lib/brand";
 import AppShell from "@/components/templates/app-shell";
+import { Loader } from "@/components/molecules";
 import { Icon, Spinner } from "@/components/atoms";
 import { Alert, DStepper, Field, Select } from "@/components/molecules";
 
@@ -701,11 +702,7 @@ function TransferInner() {
 export default function TransferPage() {
   return (
     <Suspense
-      fallback={
-        <div style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
-          <span className="muted">Memuat…</span>
-        </div>
-      }
+      fallback={<Loader fullScreen />}
     >
       <TransferInner />
     </Suspense>

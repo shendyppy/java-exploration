@@ -5,7 +5,8 @@ Proyek demo perbankan yang sengaja dibuat menyerupai struktur real-world untuk p
 
 Tech stack sesuai job desk:
 - **Backend**: Java 17, Spring Boot 3, JPA (Hibernate), Spring Security + JWT, Twilio SMS OTP, MySQL / MSSQL / H2
-- **Frontend**: Next.js 14 (App Router) + React 18 + TypeScript
+- **Frontend Web**: Next.js 14 (App Router) + React 18 + TypeScript — `frontend/web`
+- **Frontend Mobile**: Expo SDK 57 + React Native 0.86 + TypeScript — `frontend/mobile`
 - **DB migrasi & seeding**: H2 in-memory (default profile `local`), MySQL & MSSQL profile siap pakai
 
 ## Cara Menjalankan (5 menit)
@@ -25,15 +26,23 @@ Backend jalan di http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - H2 Console: http://localhost:8080/h2-console (JDBC URL: `jdbc:h2:mem:banking;MODE=MySQL;DB_CLOSE_DELAY=-1`, user `sa`, password kosong)
 
-### 2. Frontend
+### 2. Frontend — Web (Next.js)
 ```bash
-cd frontend
+cd frontend/web
 npm install
 npm run dev
 ```
-Frontend jalan di http://localhost:3000
+Web jalan di http://localhost:3000
 
-### 3. Akun demo yang di-seed otomatis
+### 3. Frontend — Mobile (Expo / React Native)
+```bash
+cd frontend/mobile
+npm install
+npm run start   # atau: npx expo start
+```
+Scan QR pakai app **Expo Go** (wajib versi terbaru dari Play Store / App Store).
+
+### 4. Akun demo yang di-seed otomatis
 - `alice@smbc.test` / `password123` → rek 8001111111111, saldo 5.000.000
 - `bob@smbc.test`   / `password123` → rek 8002222222222, saldo 1.000.000
 
