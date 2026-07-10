@@ -6,7 +6,7 @@ import { pickPocketIcon } from "@/lib/pocket-icon";
 import { currencyMeta, formatMoney, formatMoneyMinor, toMinorUnits } from "@/lib/money";
 import AppShell from "@/components/templates/app-shell";
 import { Card, Icon, Spinner } from "@/components/atoms";
-import { EmptyState, Field } from "@/components/molecules";
+import { EmptyState, Field, Loader } from "@/components/molecules";
 import { Modal } from "@/components/organisms";
 
 type Account = {
@@ -163,8 +163,8 @@ export default function PocketPage() {
 
         {pockets === null ? (
           <Card>
-            <p className="muted" style={{ margin: 0 }}>
-              Memuat…
+            <p style={{ margin: 0 }}>
+              <Loader />
             </p>
           </Card>
         ) : pockets.length === 0 ? (

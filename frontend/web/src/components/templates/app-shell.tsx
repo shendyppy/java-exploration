@@ -6,7 +6,7 @@ import { brand } from "@/lib/brand";
 import { fetchNotifications, markNotificationsRead, NotificationItem } from "@/lib/notifications";
 import { openNotificationStream } from "@/lib/sse";
 import { Icon } from "@/components/atoms";
-import { Field } from "@/components/molecules";
+import { AppLoader, Field } from "@/components/molecules";
 import { Dropdown, Modal } from "@/components/organisms";
 
 type NavKey =
@@ -175,27 +175,7 @@ export default function AppShell({
   }
 
   if (!ready) {
-    return (
-      <div className="app-loader">
-        <div className="app-loader-brand fade-up">
-          <span className="brand-mark app-loader-mark">{brand.name[0].toLowerCase()}</span>
-          <div style={{ textAlign: "left" }}>
-            <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-.4px" }}>
-              {brand.name}
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{brand.tagline}</div>
-          </div>
-        </div>
-        <div className="app-loader-dots" aria-label="Memuat" role="status">
-          <span className="ld-dot" style={{ animationDelay: "0ms" }} />
-          <span className="ld-dot" style={{ animationDelay: "160ms" }} />
-          <span className="ld-dot" style={{ animationDelay: "320ms" }} />
-          <span className="faint" style={{ marginLeft: 8 }}>
-            Memuat…
-          </span>
-        </div>
-      </div>
-    );
+    return <AppLoader />;
   }
 
   const firstName = user?.fullName?.split(" ")[0] ?? "";

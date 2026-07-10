@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { formatMinor, formatMoney } from "@/lib/money";
 import AppShell from "@/components/templates/app-shell";
 import { Card, Icon, Spinner } from "@/components/atoms";
-import { Alert, EmptyState } from "@/components/molecules";
+import { Alert, EmptyState, Loader } from "@/components/molecules";
 import { EChart } from "@/components/organisms";
 
 type Deposit = {
@@ -282,8 +282,8 @@ export default function DepositoPage() {
         <Card>
           <h3 style={{ fontSize: 15, marginBottom: 12 }}>Deposito aktif</h3>
           {deposits === null ? (
-            <p className="muted" style={{ margin: 0 }}>
-              Memuat…
+            <p style={{ margin: 0 }}>
+              <Loader />
             </p>
           ) : deposits.length === 0 ? (
             <EmptyState
