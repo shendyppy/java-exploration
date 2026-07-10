@@ -93,6 +93,7 @@ public class DataSeeder implements CommandLineRunner {
                 .category(AccountCategory.POCKET).name("Liburan")
                 .targetAmount(new BigDecimal("10000000.0000")).build());
 
+        seedMerchants();
         seedCards(aliceAcc, bobAcc);
         seedHistory(aliceAcc);
         seedBills(alice);
@@ -101,6 +102,32 @@ public class DataSeeder implements CommandLineRunner {
         seedNotifications(alice);
 
         log.info("Seed data selesai — login: alice@nabunk.test / password123");
+    }
+
+    /**
+     * Merchant demo untuk fitur QRIS. Satu user sistem "Nabunk Merchant" memegang
+     * beberapa rekening penerima; nama toko disimpan di Account.name. QR demo
+     * (docs/qris-demo/) mengarah ke nomor rekening ini.
+     */
+    private void seedMerchants() {
+        User merchantUser = userRepository.save(User.builder()
+                .fullName("Nabunk Merchant").email("merchant@nabunk.test").phoneNumber("+628900000000")
+                .passwordHash(passwordEncoder.encode("password123"))
+                .role(User.Role.CUSTOMER).active(true).build());
+
+        record M(String no, String name) {}
+        List<M> merchants = List.of(
+                new M("8009900001", "Kopi Kina Senopati"),
+                new M("8009900002", "Warung Padang Sederhana"),
+                new M("8009900003", "Tokopedia Official Store")
+        );
+        for (M m : merchants) {
+            accountRepository.save(Account.builder()
+                    .accountNumber(m.no()).user(merchantUser)
+                    .accountType(AccountType.CHECKING).status(AccountStatus.ACTIVE)
+                    .balance(BigDecimal.ZERO).currency("IDR")
+                    .category(AccountCategory.MAIN).name(m.name()).build());
+        }
     }
 
     private void seedCards(Account aliceAcc, Account bobAcc) {
